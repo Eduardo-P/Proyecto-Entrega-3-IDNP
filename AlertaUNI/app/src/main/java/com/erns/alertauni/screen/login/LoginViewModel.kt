@@ -12,9 +12,12 @@ import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.erns.alertauni.BuildConfig
-import com.erns.alertauni.data.model.FCMTokenMessage
 import com.erns.alertauni.data.model.GoogleAccountRequest
+import com.erns.alertauni.data.remote.DeviceTokenDataSource
 import com.erns.alertauni.data.repository.AuthRepository
+import com.erns.alertauni.sync.TokenScheduler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -31,7 +34,9 @@ import javax.inject.Inject
 class LoginViewModel @Inject constructor(
     private val application: Application,
     private val authRepository: AuthRepository,
-    private val dataStoreHelper: DataStoreHelper
+    private val dataStoreHelper: DataStoreHelper,
+    private val tokenScheduler: TokenScheduler,
+    private val deviceTokens: DeviceTokenDataSource
 ) : AndroidViewModel(application) {
     private val TAG = "LoginViewModel"
 
@@ -104,6 +109,8 @@ class LoginViewModel @Inject constructor(
                         Log.d(TAG, "Success check profile user_type: ${profile.user_type}")
 
                         dataStoreHelper.setUserType(profile.user_type)
+                        // Asocia este teléfono a la cuenta para recibir avisos (Worker con red).
+                        tokenScheduler.programarRegistro()
                         _authState.value = AuthState.Authenticated
 
                     }.onFailure {
@@ -156,6 +163,7 @@ class LoginViewModel @Inject constructor(
      */
     fun signOut(context: Context, onDone: () -> Unit) {
         viewModelScope.launch {
+            desvincularToken() // antes del signOut: el servidor necesita la sesión para saber de quién es
             authRepository.signOut()
             try {
                 CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
@@ -184,15 +192,26 @@ class LoginViewModel @Inject constructor(
     }
 
 
-    private suspend fun updateFCMToken() {
-        withContext(Dispatchers.IO) {
-            try {
-                val fcmToken = dataStoreHelper.getFCMToken()
-                val payload = FCMTokenMessage(fcmToken = fcmToken)
-            } catch (e: Exception) {
-                Log.e("FCMTokenUpdate", "Error updating FCM token: ${e.message}")
+    /**
+     * Al cerrar sesión este teléfono deja de recibir los avisos de la cuenta: se borra el
+     * token en el servidor y además se invalida en Firebase (si no hubo red, FCM lo
+     * rechazará en el próximo envío y el servidor lo eliminará). Si otra cuenta inicia
+     * sesión sin cerrar la anterior, register_device_token reasigna el token a la nueva.
+     */
+    private suspend fun desvincularToken() {
+        tokenScheduler.cancelar()
+        val token = dataStoreHelper.getFCMToken()
+        try {
+            if (token.isNotEmpty()) {
+                withTimeoutOrNull(5_000) { deviceTokens.desregistrar(token) }
+                    ?: Log.w(TAG, "Sin respuesta al desregistrar el token")
             }
+            deviceTokens.borrarTokenLocal()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo desvincular el token: ${e.message}")
         }
+        dataStoreHelper.clearFCMToken()
     }
-
 }
