@@ -576,7 +576,12 @@ private fun BarraEnvio(
 
 @Composable
 fun Iniciales(nombre: String, seleccionado: Boolean, tam: androidx.compose.ui.unit.Dp = 32.dp) {
-    val ini = nombre.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
+    // Solo palabras que empiezan con letra: "(pendiente), Estudiante" → "E", no "E(".
+    val ini = nombre.split(' ', ',')
+        .mapNotNull { palabra -> palabra.firstOrNull { it.isLetter() }?.takeIf { palabra.first().isLetter() } }
+        .take(2)
+        .joinToString("") { it.uppercase() }
+        .ifEmpty { "?" }
     Box(
         Modifier
             .size(tam)
