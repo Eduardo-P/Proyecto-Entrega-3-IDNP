@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -36,6 +38,13 @@ class DataStoreHelper @Inject constructor(
         //        val USER_TYPE = intPreferencesKey("USER_TYPE")
         val REMEMBER_ME = booleanPreferencesKey("REMEMBER_ME")
     }
+
+    /**
+     * Cuenta de la sesión (uid de Supabase Auth = professor_id / student_id).
+     * Es la clave con la que Room separa muro, borradores y pendientes de
+     * cada cuenta. Flow: si cambia la cuenta, las consultas se rehacen solas.
+     */
+    val userUidFlow: Flow<String> = dataStore.data.map { it[USER_UID_KEY] ?: "" }.distinctUntilChanged()
 
     suspend fun saveUserUid(userId: String) {
         dataStore.edit { preferences ->
