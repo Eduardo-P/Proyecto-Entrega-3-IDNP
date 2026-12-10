@@ -206,6 +206,8 @@ class NuevoAnuncioViewModel @Inject constructor(
     private fun cargarEstudiantes(cursoId: String) {
         cargaEstudiantes?.cancel()
         _ui.update { it.copy(cargandoEstudiantes = true, estudiantes = emptyList()) }
+        // Sin esto el resumen quedaba calculado con la lista vacía: «los 0 estudiantes».
+        recalcular()
         cargaEstudiantes = viewModelScope.launch {
             contactRepository.getStudentsByCourse(CourseCatalogRequest(cursoId))
                 .onSuccess { lista ->
