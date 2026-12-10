@@ -18,4 +18,5 @@ sealed class RouteScreen(val route: String) {
             route + "?cursoId=${cursoId ?: ""}&estudianteId=${estudianteId ?: ""}&borradorId=${borradorId ?: ""}"
     }
     object Borradores : RouteScreen("borradores")
+    object NuevoCurso : RouteScreen("nuevo_curso")
 }

@@ -60,6 +60,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.erns.alertauni.screen.course.CourseViewModel
+import com.erns.alertauni.screen.course.NuevoCursoScreen
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -111,6 +113,8 @@ fun MainAppNavigation(navController: NavHostController = rememberNavController()
 /** Resultado del formulario hacia el muro (SavedStateHandle de la entrada del muro). */
 private const val RESULTADO_CLIENT_UUID = "enviado_client_uuid"
 private const val RESULTADO_MENSAJE = "enviado_mensaje"
+/** Resultado del formulario «Nuevo curso» hacia la pestaña Cursos. */
+private const val RESULTADO_CURSO_CREADO = "curso_creado"
 
 @Composable
 fun MainMenuScreen(userType: String) {
@@ -185,6 +189,17 @@ fun MainMenuScreen(userType: String) {
                     modifier = if (usarRiel) Modifier.navigationBarsPadding() else Modifier,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text("Nuevo anuncio") },
+                    containerColor = MyPrimaryColor,
+                    contentColor = MyPrimaryForegroundColor,
+                    shape = RoundedCornerShape(16.dp)
+                )
+            } else if (currentDestination == RouteMainMenu.Courses.route && userType == "PROFESSOR") {
+                // Parte 1: el docente crea su curso y obtiene el código de clase para compartirlo.
+                ExtendedFloatingActionButton(
+                    onClick = { navController.navigate(RouteScreen.NuevoCurso.route) },
+                    modifier = if (usarRiel) Modifier.navigationBarsPadding() else Modifier,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Nuevo curso") },
                     containerColor = MyPrimaryColor,
                     contentColor = MyPrimaryForegroundColor,
                     shape = RoundedCornerShape(16.dp)
@@ -312,10 +327,32 @@ fun MainMenuScreen(userType: String) {
                     PostCommentScreen(onVolver = { navController.popBackStack() })
                 }
 
-                composable(RouteMainMenu.Courses.route) {
+                composable(RouteMainMenu.Courses.route) { entry ->
+                    val courseViewModel: CourseViewModel = hiltViewModel()
+                    // Curso creado en el formulario: se recarga la lista y se resalta; luego se
+                    // limpia el resultado para que una rotación no lo repita.
+                    val creado by entry.savedStateHandle
+                        .getStateFlow<String?>(RESULTADO_CURSO_CREADO, null).collectAsStateWithLifecycle()
+                    LaunchedEffect(creado) {
+                        creado?.let {
+                            courseViewModel.onCursoCreado(it)
+                            entry.savedStateHandle[RESULTADO_CURSO_CREADO] = null
+                        }
+                    }
                     StudentCourseScreen(
                         snackbarHostState = snackbarHostState,
-                        onFabActionReady = { fabAction.value = it }
+                        onFabActionReady = { fabAction.value = it },
+                        onNuevoCurso = { navController.navigate(RouteScreen.NuevoCurso.route) },
+                        viewModel = courseViewModel
+                    )
+                }
+                composable(RouteScreen.NuevoCurso.route) {
+                    NuevoCursoScreen(
+                        onVolver = { navController.popBackStack() },
+                        onCreado = { id ->
+                            navController.previousBackStackEntry?.savedStateHandle?.set(RESULTADO_CURSO_CREADO, id)
+                            navController.popBackStack()
+                        }
                     )
                 }
 
