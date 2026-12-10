@@ -1,9 +1,5 @@
 package com.erns.alertauni.sync
 
-import io.github.jan.supabase.gotrue.user.UserInfo
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.datetime.Clock
-import kotlin.time.Duration.Companion.seconds
 import android.util.Log
 import com.erns.alertauni.data.local.EstadoEnvio
 import com.erns.alertauni.data.local.PendingPostDao
@@ -11,8 +7,6 @@ import com.erns.alertauni.data.local.toMuro
 import com.erns.alertauni.data.model.BackendException
 import com.erns.alertauni.data.model.PublishPostRequest
 import com.erns.alertauni.data.remote.PostDataSource
-import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.gotrue.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -36,37 +30,9 @@ sealed interface ResultadoEnvio {
 class PublicadorPendientes @Inject constructor(
     private val pendingDao: PendingPostDao,
     private val postDataSource: PostDataSource,
-    private val supabaseClient: SupabaseClient
+    private val sesion: SesionBackend
 ) {
     private val TAG = "PublicadorPendientes"
-
-    /**
-     * Deja lista la sesión de Supabase para llamar al servidor desde segundo plano.
-     *
-     *  1. App cerrada → el Worker corre en un proceso nuevo y supabase-kt carga la sesión
-     *     guardada al iniciar: basta esperar a que termine (awaitInitialization).
-     *  2. App en segundo plano con el proceso vivo → supabase-kt 2.5 (onStop del ciclo de
-     *     vida del proceso) detiene el auto-refresh y deja el estado en LoadingFromStorage;
-     *     solo lo recarga al volver a primer plano. Sin este paso, awaitInitialization
-     *     esperaría para siempre y el anuncio nunca se enviaría. Se recarga aquí, sin
-     *     arrancar el auto-refresh.
-     *  3. Si el token vence en menos de un minuto (p. ej. más de 1 h en segundo plano),
-     *     se renueva antes de llamar.
-     */
-    private suspend fun sesionLista(): UserInfo? {
-        val auth = supabaseClient.auth
-        val inicializada = withTimeoutOrNull(ESPERA_SESION_MS) { auth.awaitInitialization() } != null
-        if (!inicializada) {
-            Log.d(TAG, "Sesión no cargada (app en segundo plano): se recarga desde el almacenamiento")
-            auth.loadFromStorage(autoRefresh = false)
-        }
-        val sesion = auth.currentSessionOrNull() ?: return null
-        if (sesion.expiresAt <= Clock.System.now() + 60.seconds) {
-            Log.d(TAG, "Token por vencer: se renueva antes de enviar")
-            auth.refreshCurrentSession()
-        }
-        return auth.currentUserOrNull()
-    }
 
     suspend fun enviar(clientUuid: String): ResultadoEnvio {
         val p = pendingDao.obtener(clientUuid)
@@ -75,7 +41,7 @@ class PublicadorPendientes @Inject constructor(
         if (p.estado == EstadoEnvio.ERROR) return ResultadoEnvio.Omitido("en ERROR: espera reintento manual")
 
         val usuario = try {
-            sesionLista()
+            sesion.lista()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -145,8 +111,5 @@ class PublicadorPendientes @Inject constructor(
         )
 
         fun esDefinitivo(code: String): Boolean = code in DEFINITIVOS
-
-        /** Espera máxima a que supabase-kt cargue la sesión en un proceso recién iniciado. */
-        const val ESPERA_SESION_MS = 3_000L
     }
 }
