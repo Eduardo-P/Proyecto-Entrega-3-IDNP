@@ -100,6 +100,7 @@ class LoginViewModel @Inject constructor(
                 authRepository.signInSupaWithGoogle(googleIdToken).onSuccess {
                     val email = it.email ?: ""
                     dataStoreHelper.saveEmail(email)
+                    dataStoreHelper.saveUserUid(it.id)   // clave de cuenta en Room
                     dataStoreHelper.setFirstname(firstname)
                     dataStoreHelper.setSurname(surname)
                     authRepository.checkProfile().onSuccess { profile ->
@@ -166,6 +167,7 @@ class LoginViewModel @Inject constructor(
                 Log.w(TAG, "No se pudo limpiar la credencial: ${e.message}")
             }
             dataStoreHelper.clearUserType()
+            dataStoreHelper.clearUserUid()
             _authState.value = AuthState.Unauthenticated
             onDone()
         }

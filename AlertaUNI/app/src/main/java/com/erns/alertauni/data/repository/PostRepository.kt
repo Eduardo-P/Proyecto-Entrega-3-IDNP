@@ -1,12 +1,51 @@
 package com.erns.alertauni.data.repository
 
-import com.erns.alertauni.data.model.PostEntity
+import com.erns.alertauni.data.local.MuroPostEntity
+import com.erns.alertauni.data.local.PendingPostEntity
 import com.erns.alertauni.data.model.CatalogCourseEntity
-import com.erns.alertauni.data.model.PostAddResponse
-import com.erns.alertauni.data.model.PostRequest
+import kotlinx.coroutines.flow.Flow
+
+/** Datos de un anuncio que el docente acaba de enviar. */
+data class NuevoAnuncio(
+    val courseCatalogId: String,
+    val courseCode: String,
+    val courseName: String,
+    val title: String,
+    val content: String,
+    val priority: Int = 2,
+    val allowComments: Boolean = true,
+    val isPrivate: Boolean = false,
+    val receiverId: String? = null,
+    val receiverName: String? = null
+)
 
 interface PostRepository {
-    suspend fun sendPost(postRequest: PostRequest): Result<PostAddResponse>
-    suspend fun getPosts(): Result<List<PostEntity>>
+    /** Muro de la cuenta actual desde Room, más recientes primero. */
+    fun observarMuro(): Flow<List<MuroPostEntity>>
+
+    /** Anuncios enviados que el servidor aún no confirmó (PENDIENTE/ENVIANDO/ERROR). */
+    fun observarPendientes(): Flow<List<PendingPostEntity>>
+
+    /** Descarga completa de los anuncios del usuario y reemplazo atómico en Room. */
+    suspend fun refrescar(): Result<Unit>
+
+    /** Descarga solo los creados después del más reciente en Room. Devuelve cuántos llegaron. */
+    suspend fun descargarNuevos(): Result<Int>
+
+    /**
+     * Al pulsar Enviar: guarda el anuncio como pendiente, elimina el borrador
+     * (si venía de uno) y programa su envío con WorkManager. Devuelve el client_uuid.
+     */
+    suspend fun encolarAnuncio(anuncio: NuevoAnuncio, borradorId: Long? = null): String
+
+    /** Vuelve a poner en cola un pendiente con ERROR. */
+    suspend fun reintentarPendiente(clientUuid: String)
+
+    /** El docente descarta un pendiente que aún no se envió. */
+    suspend fun descartarPendiente(clientUuid: String)
+
+    /** Reprograma los pendientes de la cuenta (tras iniciar sesión o abrir el muro). */
+    suspend fun reanudarPendientes()
+
     suspend fun getCourseCatalog(): Result<List<CatalogCourseEntity>>
 }
