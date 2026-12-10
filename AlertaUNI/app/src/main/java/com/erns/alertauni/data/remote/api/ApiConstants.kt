@@ -17,4 +17,7 @@ object ApiConstants {
     const val COURSE_ENROLL= "service-course-enroll"
     const val COURSE_STUDENT= "service-course-student"
     const val DEVICE_TOKEN = "service-device-token"
+    const val COURSE_LIST = "service-course-list"
+    const val COURSE_CREATE = "service-course-create"
+    const val COURSE_CODE = "service-course-code"
 }

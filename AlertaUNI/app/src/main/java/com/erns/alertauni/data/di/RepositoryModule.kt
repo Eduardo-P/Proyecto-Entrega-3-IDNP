@@ -9,6 +9,8 @@ import com.erns.alertauni.data.repository.CommentRepositoryImpl
 import com.erns.alertauni.data.repository.ContactRepository
 import com.erns.alertauni.data.repository.ContactRepositoryImpl
 import com.erns.alertauni.data.repository.CourseRepository
+import com.erns.alertauni.data.repository.CursoDocenteRepository
+import com.erns.alertauni.data.repository.CursoDocenteRepositoryImpl
 import com.erns.alertauni.data.repository.DraftRepository
 import com.erns.alertauni.data.repository.DraftRepositoryImpl
 import com.erns.alertauni.data.repository.CourseRepositoryImpl
@@ -74,4 +76,9 @@ abstract class RepositoryModule {
         contactRepositoryImpl: ContactRepositoryImpl
     ): ContactRepository
 
+    @Binds
+    @Singleton
+    abstract fun bindCursoDocenteRepository(
+        impl: CursoDocenteRepositoryImpl
+    ): CursoDocenteRepository
 }

@@ -1,5 +1,9 @@
 package com.erns.alertauni.screen.post.nuevo
 
+import com.erns.alertauni.screen.common.Espacio
+import com.erns.alertauni.screen.common.Etiqueta
+import com.erns.alertauni.screen.common.coloresCampo
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.outlined.CloudDone
@@ -358,23 +362,6 @@ private fun BannerRecuperar(oferta: OfertaBorrador, onRecuperar: () -> Unit, onI
         }
     }
 }
-
-@Composable
-private fun Etiqueta(texto: String, error: Boolean = false) {
-    Text(texto, style = AuText.Caption, color = if (error) MyPrioHighFg else MyMutedForegroundColor)
-}
-
-@Composable
-private fun Espacio() = Spacer(Modifier.height(8.dp))
-
-@Composable
-private fun coloresCampo() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = MySurfaceColor,
-    unfocusedContainerColor = MySurfaceColor,
-    errorContainerColor = MySurfaceColor,
-    unfocusedBorderColor = MyBorderColor,
-    focusedBorderColor = MyPrimaryColor
-)
 
 /** Público / Privado: dos opciones excluyentes, siempre visibles (SingleChoiceSegmentedButtonRow). */
 @OptIn(ExperimentalMaterial3Api::class)
