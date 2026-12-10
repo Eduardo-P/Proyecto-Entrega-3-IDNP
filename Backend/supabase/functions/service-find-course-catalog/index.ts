@@ -1,39 +1,21 @@
-// Setup type definitions for built-in Supabase Runtime APIs
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { getUserType, getCourseCatalogIDs } from "@shared/tools.ts"
-import { requireFullProfile } from '@shared/auth.ts'
+// Busca un curso por código de clase (el estudiante aún NO está matriculado,
+// así que la RLS no le deja verlo: se consulta con service_role y solo se
+// devuelve el curso si el código está habilitado).
+// Cuerpo: { class_code } → { data: StudentEnrollment }
+import { adminClient, STUDENT, requireUser } from "../_shared/auth.ts";
+import { fromDbError, handle, HttpError, json, readBody, requireString } from "../_shared/http.ts";
 
-serve(async (req: Request) => {
-    try {
-        const { userId, userEmail, userType, supabase } = await requireFullProfile(req)
-        const courseCatalogIDs = await getCourseCatalogIDs(userType,userId,supabase)
+Deno.serve(handle(async (req) => {
+  await requireUser(req, STUDENT);
+  const body = await readBody<{ class_code?: unknown }>(req);
 
-        if (courseCatalogIDs == null){
-            return new Response(JSON.stringify({ code: "NO_COURSE_CATALOG",message:"No courses in catalog" }), { status: 404 })
-        }
-
-        const body = await req.json()
-
-        const { data, error } = await supabase.from('student_enrollment_view')
-        .select('course_catalog_id,course_id,course_code,course_name,semester,course_type,group_type,firstname,surname,email')
-        .eq('class_code',body.class_code)
-        .eq('class_code_enable',true)
-        .single()
-
-        if (error) throw error
-
-        return new Response(
-            JSON.stringify({data: data}), 
-            { status: 200, headers: { "Content-Type": "application/json" } }
-        )
-
-    } catch (error) {
-        // Si el error es la respuesta HTTP que lanzamos, la retornamos directo al cliente (Android)
-        if (error instanceof Response) {
-            return error;
-        }
-        // Por si ocurre otro tipo de error inesperado en el código
-        return new Response(JSON.stringify({ error: error.message }), { status: 401 })
-    }
-})
+  const { data, error } = await adminClient()
+    .from("student_enrollment_view")
+    .select("course_catalog_id, course_id, course_code, course_name, semester, course_type, group_type, firstname, surname, email")
+    .eq("class_code", requireString(body.class_code, "class_code", 40))
+    .eq("class_code_enable", true)
+    .maybeSingle();
+  if (error) throw fromDbError(error);
+  if (!data) throw new HttpError(404, "COURSE_NOT_FOUND", "No hay un curso habilitado con ese código");
+  return json({ data });
+}));

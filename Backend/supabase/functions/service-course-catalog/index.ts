@@ -1,36 +1,18 @@
-// Setup type definitions for built-in Supabase Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from 'jsr:@supabase/supabase-js@2'
-import { getUserType, getCourseCatalogIDs } from "@shared/tools.ts"
-import { requireFullProfile } from '@shared/auth.ts'
+// Cursos del usuario (para el selector de curso del formulario).
+// → { data: [{ course_catalog_id, course_code, course_name }] }
+import { myCourseCatalogIds, requireUser } from "../_shared/auth.ts";
+import { fromDbError, handle, json } from "../_shared/http.ts";
 
-Deno.serve(async (req) => {
-  try {
-        const { userId, userEmail, userType, supabase } = await requireFullProfile(req)
-        const courseCatalogIDs = await getCourseCatalogIDs(userType,userId,supabase)
+Deno.serve(handle(async (req) => {
+  const ctx = await requireUser(req);
+  const ids = await myCourseCatalogIds(ctx);
+  if (ids.length === 0) return json({ data: [] });
 
-        if (courseCatalogIDs == null){
-            return new Response(JSON.stringify({ code: "NO_COURSE_CATALOG",message:"No courses in catalog" }), { status: 404 })
-        }
-
-        const { data, error } = await supabase.from('course_catalog_view')
-        .select('course_catalog_id, course_code, course_name')
-        .in(
-            'course_catalog_id', courseCatalogIDs.map(c => c.course_catalog_id) // extraer los IDs del array
-        )
-
-        if (error) {
-        throw error
-        }
-
-        return new Response(JSON.stringify({ data }), {
-        headers: { 'Content-Type': 'application/json' },
-        status: 200,
-        })
-    } catch (err) {
-        return new Response(JSON.stringify({ message: err?.message ?? err }), {
-        headers: { 'Content-Type': 'application/json' },
-        status: 500 
-        })
-    }
-})
+  const { data, error } = await ctx.supabase
+    .from("course_catalog_view")
+    .select("course_catalog_id, course_code, course_name")
+    .in("course_catalog_id", ids)
+    .order("course_code");
+  if (error) throw fromDbError(error);
+  return json({ data: data ?? [] });
+}));

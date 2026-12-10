@@ -1,38 +1,22 @@
-// Setup type definitions for built-in Supabase Runtime APIs
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { authProfile } from '@shared/auth2.ts'
+// Comprueba el perfil tras el login.
+// → { data: { user_email, user_type: "PROFESSOR" | "STUDENT", user_id, firstname, surname } }
+// Si el correo no está precargado responde 404 PROFILE_NOT_FOUND
+// ("Tu cuenta no está registrada en AlertaUNI").
+import { PROFESSOR, requireUser } from "../_shared/auth.ts";
+import { handle, json } from "../_shared/http.ts";
 
-serve(async (req: Request) => {
-  try {
+Deno.serve(handle(async (req) => {
+  const ctx = await requireUser(req);
+  const { data: perfil } = await ctx.supabase
+    .from("user_profile").select("firstname, surname").eq("user_profile_id", ctx.user.id).single();
 
-    const { user, user_type, supabase } = await authProfile(req)
-
-    let userType: string;
-    if (user_type === 1) {
-        userType = "PROFESSOR";
-    } else if (user_type === 2) {
-        userType = "STUDENT";
-    }
-    else {
-        userType = "";
-    }
-
-    const data = {
-        user_email: user.email,
-        user_type: userType
-    }
-
-    return new Response(
-        JSON.stringify({data: data}), 
-        { status: 200, headers: { "Content-Type": "application/json" } }
-    )
-
-  } catch (error) {
-    console.log(error)
-    if (error instanceof Response) {
-      return error;
-    }
-    return new Response(JSON.stringify({ error: error.message }), { status: 401 })
-  }
-})
+  return json({
+    data: {
+      user_email: ctx.user.email,
+      user_type: ctx.userType === PROFESSOR ? "PROFESSOR" : "STUDENT",
+      user_id: ctx.user.id,
+      firstname: perfil?.firstname ?? "",
+      surname: perfil?.surname ?? "",
+    },
+  });
+}));

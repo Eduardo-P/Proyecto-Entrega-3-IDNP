@@ -1,22 +1,41 @@
 # Identificador local del proyecto (el enlace al remoto lo guarda `supabase link`).
 project_id = "alertauni"
 
+# Las funciones validan el JWT ellas mismas (supabase.auth.getUser() en
+# _shared/auth.ts) y responden {code, message}; por eso el gateway no lo
+# verifica (verify_jwt = false), igual que en el proyecto base.
+
+[functions.service-check-profile]
+verify_jwt = false
+
 [functions.service-posts]
 verify_jwt = false
 
 [functions.service-post-add]
 verify_jwt = false
 
-[functions.service-check-profile]
+[functions.service-post-private-add]
 verify_jwt = false
 
-[functions.service-update-profile]
+[functions.service-post-get]
+verify_jwt = false
+
+[functions.service-post-archive]
+verify_jwt = false
+
+[functions.service-post-comments]
+verify_jwt = false
+
+[functions.service-comments]
 verify_jwt = false
 
 [functions.service-comment-add]
 verify_jwt = false
 
 [functions.service-course-catalog]
+verify_jwt = false
+
+[functions.service-course-student]
 verify_jwt = false
 
 [functions.service-student-enrollment]
@@ -28,8 +47,5 @@ verify_jwt = false
 [functions.service-course-enroll]
 verify_jwt = false
 
-[functions.service-course-student]
-verify_jwt = false
-
-[functions.service-post-private-add]
+[functions.service-device-token]
 verify_jwt = false
