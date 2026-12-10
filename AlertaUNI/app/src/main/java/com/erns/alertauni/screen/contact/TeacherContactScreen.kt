@@ -39,7 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.erns.alertauni.data.model.CourseCatalogRequest
 import com.erns.alertauni.data.model.StudentEnrollment
 import com.erns.alertauni.data.model.StudentEntity
-import com.erns.alertauni.screen.common.SearchBoxComponent
+import com.erns.alertauni.screen.post.components.CabeceraPantalla
 import com.erns.alertauni.ui.theme.MySurfaceColor
 
 
@@ -100,7 +100,7 @@ fun TeacherContactScreenLayout(
     onClickAddComment: (StudentEntity) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        SearchBoxComponent(username, title)
+        CabeceraPantalla(username, title)
         TeacherCourseList(courses, courseSelected)
         LazyColumn() {
             items(students) { student ->
