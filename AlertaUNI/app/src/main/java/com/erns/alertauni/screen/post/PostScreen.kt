@@ -1,355 +1,365 @@
 package com.erns.alertauni.screen.post
 
-import android.annotation.SuppressLint
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.erns.alertauni.data.local.PendingPostEntity
+import com.erns.alertauni.screen.post.components.PendienteCard
+import androidx.compose.material.icons.outlined.HourglassTop
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.erns.alertauni.R
-import com.erns.alertauni.data.local.EstadoEnvio
-import com.erns.alertauni.data.local.MuroPostEntity
-import com.erns.alertauni.data.local.PendingPostEntity
-import com.erns.alertauni.screen.common.SearchBoxComponent
-import com.erns.alertauni.screen.common.UserInitialCircle
-import com.erns.alertauni.ui.theme.MyBorderColor
-import com.erns.alertauni.ui.theme.MyMutedColor
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import com.erns.alertauni.ui.theme.esAlturaCompacta
+import kotlin.math.roundToInt
+import com.erns.alertauni.domain.muro.FiltroMuro
+import com.erns.alertauni.screen.post.components.AccionesAnuncio
+import com.erns.alertauni.screen.post.components.AnuncioCard
+import com.erns.alertauni.screen.post.components.BotonBorradores
+import com.erns.alertauni.screen.post.components.CargandoMuro
+import com.erns.alertauni.screen.post.components.EstadoMuro
+import com.erns.alertauni.screen.post.components.FiltrosChips
+import com.erns.alertauni.screen.post.components.IconosEstado
+import com.erns.alertauni.screen.post.components.MuroHeader
+import com.erns.alertauni.ui.theme.AuText
 import com.erns.alertauni.ui.theme.MyMutedForegroundColor
 import com.erns.alertauni.ui.theme.MyPrimaryColor
 import com.erns.alertauni.ui.theme.MySecondaryColor
-import com.erns.alertauni.ui.theme.MySurfaceColor
-import kotlinx.coroutines.launch
 
+/**
+ * Muro de Anuncios rediseñado (Figma F01, maquetas mq05, mq11, mq12, mq21, mq22).
+ * Toda la lógica (filtros, agrupación, fechas, archivado) está en PostViewModel.
+ * Portado de la Parte 2; ahora muestra también los pendientes de envío y la lista
+ * proviene de Room.
+ */
 @Composable
 fun PostScreen(
     modifier: Modifier = Modifier,
     onClickComment: (String) -> Unit,
     snackbarHostState: SnackbarHostState,
-    onFabActionReady: (() -> Unit) -> Unit
+    onFabActionReady: (() -> Unit) -> Unit,
+    onNuevoAnuncio: () -> Unit,
+    onBorradores: () -> Unit,
+    viewModel: PostViewModel = hiltViewModel()
 ) {
-    val context = LocalContext.current
-    val postViewModel: PostViewModel = hiltViewModel()
-    val scope = rememberCoroutineScope()
-    val announcementState = postViewModel.announcements.collectAsState()
-    val pendientesState = postViewModel.pendientes.collectAsState()
-    val syncState = postViewModel.syncState.collectAsState()
-    val catalogCourseState = postViewModel.catalogCourses.collectAsState()
-    val showAddDialog = remember { mutableStateOf(false) }
-    val searchQuery = remember { mutableStateOf("") }
-    val username = remember { mutableStateOf("") }
+    // collectAsStateWithLifecycle: deja de recolectar cuando la app pasa a segundo plano
+    // (STOPPED); junto con WhileSubscribed(5 s) del ViewModel, la consulta a Room se pausa.
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val filtro by viewModel.filtro.collectAsStateWithLifecycle()
+    val cursos by viewModel.cursos.collectAsStateWithLifecycle()
+    val usuario by viewModel.username.collectAsStateWithLifecycle()
+    val resaltado by viewModel.resaltado.collectAsStateWithLifecycle()
+    val borradores by viewModel.borradores.collectAsStateWithLifecycle()
+    val esDocente by viewModel.esDocente.collectAsStateWithLifecycle()
 
+    // El FAB «Nuevo anuncio» abre el formulario único (ruta propia). SideEffect: se
+    // ejecuta tras cada composición exitosa para publicar la acción al Scaffold padre
+    // (estado que no pertenece a Compose), sin hacerlo durante la composición.
+    SideEffect { onFabActionReady(onNuevoAnuncio) }
+
+    // Snackbars: confirmaciones, errores y «Deshacer» al archivar.
     LaunchedEffect(Unit) {
-        postViewModel.username.collect {
-            username.value = it
-        }
-    }
-
-    val onClickNewPost: (String, String, String, String, String) -> Unit =
-        { courseCatalogId, courseCode, courseName, titlePost, contentPost ->
-            showAddDialog.value = false
-            postViewModel.sendPost(
-                courseCatalogId,
-                courseCode,
-                courseName,
-                titlePost,
-                contentPost
-            )
-        }
-
-    val onClickFloatingActionButton: () -> Unit = {
-        if (catalogCourseState.value.isNotEmpty()) {
-            showAddDialog.value = true
-        } else {
-            scope.launch {
-                snackbarHostState.showSnackbar(
-                    message = "Debes estar inscrito en al menos un curso para crear una notificación."
-                )
+        viewModel.eventos.collect { evento ->
+            when (evento) {
+                is MuroEvento.Mensaje -> snackbarHostState.showSnackbar(evento.texto)
+                is MuroEvento.Archivado -> {
+                    val r = snackbarHostState.showSnackbar(
+                        message = "«${evento.post.title}» archivado",
+                        actionLabel = "Deshacer",
+                        duration = SnackbarDuration.Long
+                    )
+                    if (r == SnackbarResult.ActionPerformed) viewModel.restaurar(evento.post)
+                }
             }
         }
     }
 
-    onFabActionReady(onClickFloatingActionButton)
-
-    if (showAddDialog.value && catalogCourseState.value.isNotEmpty()) {
-        AddPostDialog(
-            onDismiss = { showAddDialog.value = false },
-            onClickNewPost = onClickNewPost,
-            catalogCourses = catalogCourseState.value
-        )
+    // La marca de «recién enviado» se quita sola a los pocos segundos.
+    LaunchedEffect(resaltado) {
+        if (resaltado != null) {
+            kotlinx.coroutines.delay(6_000)
+            viewModel.quitarResaltado()
+        }
     }
 
-    BoardLayout(
-        username.value,
-        "Anuncios",
-        searchQuery = searchQuery,
-        notificacionesFiltradas = announcementState.value,
-        pendientes = pendientesState.value,
-        avisoSync = (syncState.value as? PostViewModel.SyncState.Error)?.message,
-        onReintentar = postViewModel::reintentar,
-        onDescartar = postViewModel::descartar,
-        onClickComment = onClickComment
+    val acciones = AccionesAnuncio(
+        onAbrir = { onClickComment(it.postId.toString()) },
+        onAlternarComentarios = viewModel::alternarComentarios,
+        onArchivar = viewModel::archivar,
+        onRestaurar = viewModel::restaurar
     )
 
-}
-
-@SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
-@Composable
-fun BoardLayout(
-    username: String,
-    title: String,
-    searchQuery: MutableState<String>,
-    notificacionesFiltradas: List<MuroPostEntity>,
-    pendientes: List<PendingPostEntity>,
-    avisoSync: String?,
-    onReintentar: (String) -> Unit,
-    onDescartar: (String) -> Unit,
-    onClickComment: (String) -> Unit
-) {
+    // Con poca altura (teléfono en horizontal), la cabecera y los chips se ocultan al bajar
+    // por la lista y vuelven al subir; así se ven los anuncios (incidencia PT-01).
+    // En vertical la cabecera queda fija, como en Figma y en las pruebas de usabilidad.
+    val alturaCompacta = esAlturaCompacta()
+    val cabecera = remember { CabeceraOcultable() }
+    LaunchedEffect(alturaCompacta) { if (!alturaCompacta) cabecera.mostrar() }
 
     Column(
-        modifier = Modifier
+        modifier
             .fillMaxSize()
             .background(MySecondaryColor)
+            .then(if (alturaCompacta) Modifier.nestedScroll(cabecera.conexion) else Modifier)
     ) {
-        SearchBoxComponent(username, title)
-        if (avisoSync != null) {
-            Text(
-                text = avisoSync,
-                color = MyMutedForegroundColor,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-            )
-        }
-        AnnounceList(notificacionesFiltradas, pendientes, onReintentar, onDescartar, onClickComment)
-    }
-
-}
-
-
-@Composable
-fun AnnounceList(
-    announcements: List<MuroPostEntity>,
-    pendientes: List<PendingPostEntity>,
-    onReintentar: (String) -> Unit,
-    onDescartar: (String) -> Unit,
-    onClickComment: (String) -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-    ) {
-        // Pendientes arriba, con estilo propio: nunca se confunden con publicados.
-        items(pendientes, key = { "pend_" + it.clientUuid }) { p ->
-            PendienteCard(p, onReintentar, onDescartar)
-        }
-        items(announcements, key = { "post_" + it.postId }) { announce ->
-            MessageCard(announce, onClickComment)
-        }
-
-    }
-}
-
-
-@Composable
-fun MessageCard(
-    announce: MuroPostEntity,
-    onClickComment: (String) -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(220.dp)
-            .padding(8.dp)
-            .clickable(onClick = { onClickComment(announce.postId.toString()) }),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MySurfaceColor)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-            )
-            {
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = announce.courseCode,
-                        color = MyMutedForegroundColor,
-                        fontSize = 16.sp,
-                        modifier = Modifier
-                            .background(
-                                color = MyMutedColor,
-                                shape = RoundedCornerShape(4.dp)
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.Person,
-                        contentDescription = "",
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    Text(
-                        text = if (announce.isPrivate) "Privado" else "Público",
-                        color = MyMutedForegroundColor,
-                        fontSize = 16.sp,
-                    )
-                }
-                Text(
-                    text = announce.published,
-                    fontSize = 16.sp,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                )
-            }
-
-            Text(
-                text = announce.title,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = announce.content,
-                fontSize = 18.sp
-            )
+        if (alturaCompacta) {
+            // La franja de la barra de estado queda fija y azul aunque la cabecera se oculte.
             Spacer(
-                modifier = Modifier
+                Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
-                    .background(MyBorderColor)
+                    .background(MyPrimaryColor)
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
             )
-//            Box(
-//                modifier = Modifier
-//                    .fillMaxWidth(),
-//            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            )
-            {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    UserInitialCircle(announce.authorName.ifBlank { "X" })
-                    Text(
-                        text = announce.authorName.ifBlank { "Desconocido" },
-                        color = MyMutedForegroundColor,
-                        fontSize = 16.sp,
-                        maxLines = Int.MAX_VALUE,
-                        overflow = TextOverflow.Clip,
-                        softWrap = true
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.outline_chat_bubble_outline_24),
-                        contentDescription = "",
-                    )
-                    Text(
-                        text = announce.countComments.toString(),
-                        color = MyPrimaryColor,
-                        fontSize = 16.sp,
-                    )
-                    Text(
-                        text = "Comentarios",
-                        color = MyPrimaryColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                }
-
-            }
-
         }
-
+        Column(
+            if (alturaCompacta) {
+                Modifier
+                    .consumeWindowInsets(WindowInsets.statusBars)
+                    .ocultable(cabecera)
+            } else Modifier
+        ) {
+            MuroHeader(
+                usuario = usuario,
+                texto = filtro.texto,
+                onTexto = viewModel::onTexto,
+                titulo = if (esDocente) "Anuncios" else "Mi muro",
+                accion = if (esDocente) ({ BotonBorradores(borradores, onBorradores) }) else null
+            )
+            FiltrosChips(
+                filtro = filtro,
+                cursos = cursos,
+                onCurso = viewModel::onCurso,
+                onTipo = viewModel::onTipo,
+                onPrioridad = viewModel::onPrioridad,
+                onArchivados = viewModel::onArchivados
+            )
+        }
+        when (val estado = uiState) {
+            MuroUiState.Cargando -> CargandoMuro()
+            is MuroUiState.Error -> EstadoMuro(
+                icono = IconosEstado.error,
+                titulo = "No se pudo cargar el muro",
+                detalle = estado.mensaje,
+                accionPrincipal = "Reintentar" to viewModel::recargar
+            )
+            is MuroUiState.MuroVacio -> if (estado.pendientes.isEmpty()) EstadoMuro(
+                icono = IconosEstado.vacio,
+                titulo = "Aún no hay anuncios",
+                detalle = if (esDocente) "Publica el primero con «Nuevo anuncio» para avisar a todo un curso o a un solo estudiante."
+                else "Cuando tus docentes publiquen anuncios en tus cursos, aparecerán aquí."
+            ) else ListaAnuncios(
+                MuroUiState.Contenido(estado.pendientes, emptyList(), null, null),
+                acciones, resaltado, filtro, esDocente,
+                viewModel::reintentarPendiente, viewModel::descartarPendiente
+            )
+            is MuroUiState.SinResultados -> EstadoMuro(
+                icono = IconosEstado.sinResultados,
+                titulo = estado.titulo,
+                detalle = estado.detalle,
+                accionPrincipal = if (estado.puedeQuitarFiltros) "Quitar filtros" to {
+                    viewModel.onTexto(""); viewModel.quitarFiltros()
+                } else null,
+                accionSecundaria = if (estado.puedeBuscarEnArchivados) {
+                    "Buscar también en archivados" to viewModel::buscarEnArchivados
+                } else null
+            )
+            is MuroUiState.Contenido -> ListaAnuncios(
+                estado, acciones, resaltado, filtro, esDocente,
+                viewModel::reintentarPendiente, viewModel::descartarPendiente
+            )
+        }
     }
 }
-
 
 /**
- * Anuncio enviado que el servidor aún no confirma. Provisional: la tarjeta
- * definitiva (reloj, estilo propio) se porta en la Fase 3.
+ * Estado de la cabecera ocultable: [desplazamiento] va de 0 (visible) a -[alto] (oculta).
+ * Al bajar por la lista la cabecera se oculta antes de que la lista se mueva, y al subir
+ * reaparece primero (patrón «enterAlways» de Material).
  */
+@Stable
+private class CabeceraOcultable {
+    var alto by mutableIntStateOf(0)
+    var desplazamiento by mutableFloatStateOf(0f)
+
+    fun mostrar() {
+        desplazamiento = 0f
+    }
+
+    val conexion = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (alto == 0) return Offset.Zero
+            val nuevo = (desplazamiento + available.y).coerceIn(-alto.toFloat(), 0f)
+            val consumido = nuevo - desplazamiento
+            desplazamiento = nuevo
+            return Offset(0f, consumido)
+        }
+    }
+}
+
+/** Dibuja el contenido desplazado hacia arriba y reserva solo la parte que sigue visible. */
+private fun Modifier.ocultable(estado: CabeceraOcultable): Modifier = this
+    .clipToBounds()
+    .layout { medible, restricciones ->
+        val pieza = medible.measure(restricciones.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        estado.alto = pieza.height
+        val desplazado = estado.desplazamiento.roundToInt()
+        layout(pieza.width, (pieza.height + desplazado).coerceAtLeast(0)) {
+            pieza.place(0, desplazado)
+        }
+    }
+
+/** Claves para saber si el usuario estaba viendo el inicio de la lista (no es estado de UI). */
+private class SeguimientoInicio {
+    var superior: Any? = null
+    var visible: Any? = null
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PendienteCard(
-    pendiente: PendingPostEntity,
+private fun ListaAnuncios(
+    estado: MuroUiState.Contenido,
+    acciones: AccionesAnuncio,
+    resaltado: String?,
+    filtro: FiltroMuro,
+    gestionable: Boolean,
     onReintentar: (String) -> Unit,
     onDescartar: (String) -> Unit
 ) {
-    val estado = when (pendiente.estado) {
-        EstadoEnvio.ENVIANDO -> "Enviando…"
-        EstadoEnvio.ERROR -> "No se pudo enviar"
-        else -> "Pendiente de envío"
+    val listState = rememberLazyListState()
+    // Al cambiar la búsqueda o los filtros se vuelve al inicio de los resultados.
+    // También cuando aparece la línea «N resultados…»: llega tras el debounce y, como
+    // se inserta encima de la primera tarjeta visible, la lista la dejaba fuera de la vista.
+    LaunchedEffect(filtro, estado.resumen != null) { listState.scrollToItem(0) }
+
+    // Un anuncio nuevo (enviado, confirmado o descargado) entra ARRIBA de la lista.
+    // LazyColumn mantiene anclada la primera tarjeta visible, así que el nuevo quedaría
+    // oculto encima. Si el usuario estaba viendo el inicio, la lista lo sigue y sube;
+    // si había bajado a leer, no se le mueve la lista.
+    val claveSuperior: Any? = when {
+        estado.resumen != null -> "resumen"
+        estado.avisoArchivados != null -> "aviso"
+        estado.pendientes.isNotEmpty() -> "pendientes-titulo"
+        else -> estado.grupos.firstOrNull()?.let { g ->
+            g.grupo?.let { "grupo-${it.name}" } ?: g.anuncios.firstOrNull()?.post?.postId
+        }
     }
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    val seguimiento = remember { SeguimientoInicio() }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key }
+            .collect { seguimiento.visible = it }
+    }
+    LaunchedEffect(claveSuperior) {
+        val anterior = seguimiento.superior
+        if (anterior != null && anterior != claveSuperior && seguimiento.visible == anterior) {
+            listState.animateScrollToItem(0)
+        }
+        seguimiento.superior = claveSuperior
+    }
+    // Recién enviado: siempre se muestra (aparece arriba como pendiente).
+    LaunchedEffect(resaltado) { if (resaltado != null) listState.animateScrollToItem(0) }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        // 88 dp abajo: el FAB extendido nunca tapa la última tarjeta (problema 6).
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "⏱ $estado · ${pendiente.courseCode}",
-                color = if (pendiente.estado == EstadoEnvio.ERROR) MaterialTheme.colorScheme.error else MyMutedForegroundColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
-            Text(text = pendiente.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            if (pendiente.estado == EstadoEnvio.ERROR && pendiente.ultimoError != null) {
-                Text(text = pendiente.ultimoError, fontSize = 13.sp, color = MyMutedForegroundColor)
+        estado.resumen?.let { texto ->
+            item(key = "resumen") {
+                Text(texto, style = AuText.LabelLarge, color = MyPrimaryColor)
             }
-            if (pendiente.estado != EstadoEnvio.ENVIANDO) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (pendiente.estado == EstadoEnvio.ERROR) {
-                        TextButton(onClick = { onReintentar(pendiente.clientUuid) }) { Text("Reintentar") }
-                    }
-                    TextButton(onClick = { onDescartar(pendiente.clientUuid) }) { Text("Descartar") }
+        }
+        estado.avisoArchivados?.let { texto ->
+            item(key = "aviso") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Archive, null, tint = MyMutedForegroundColor, modifier = Modifier.size(18.dp))
+                    Text(texto, style = AuText.Caption, color = MyMutedForegroundColor, modifier = Modifier.padding(start = 8.dp))
                 }
+            }
+        }
+        if (estado.pendientes.isNotEmpty()) {
+            item(key = "pendientes-titulo") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Icon(Icons.Outlined.HourglassTop, null, tint = MyMutedForegroundColor, modifier = Modifier.size(16.dp))
+                    Text(
+                        "PENDIENTES DE ENVÍO (${estado.pendientes.size})",
+                        style = AuText.Label, color = MyMutedForegroundColor,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+            }
+            items(estado.pendientes, key = { "p-" + it.clientUuid }) { p: PendingPostEntity ->
+                PendienteCard(
+                    pendiente = p,
+                    resaltada = p.clientUuid == resaltado,
+                    onReintentar = { onReintentar(p.clientUuid) },
+                    onDescartar = { onDescartar(p.clientUuid) }
+                )
+            }
+        }
+        estado.grupos.forEach { grupo ->
+            grupo.grupo?.let { g ->
+                stickyHeader(key = "grupo-${g.name}") {
+                    Text(
+                        g.titulo,
+                        style = AuText.Label,
+                        color = MyMutedForegroundColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MySecondaryColor)
+                            .padding(top = 6.dp, bottom = 2.dp)
+                    )
+                }
+            }
+            items(grupo.anuncios, key = { it.post.postId }) { anuncio ->
+                AnuncioCard(
+                    anuncio = anuncio,
+                    acciones = acciones,
+                    resaltada = resaltado != null && anuncio.post.clientUuid == resaltado,
+                    gestionable = gestionable
+                )
             }
         }
     }
