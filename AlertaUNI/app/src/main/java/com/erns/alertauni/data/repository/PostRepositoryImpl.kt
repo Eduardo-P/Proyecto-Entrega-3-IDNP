@@ -16,14 +16,18 @@ import com.erns.alertauni.data.local.toMuro
 import com.erns.alertauni.data.model.BackendException
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.PostEntity
+import com.erns.alertauni.data.remote.CambioPost
 import com.erns.alertauni.data.remote.PostDataSource
+import com.erns.alertauni.data.remote.RealtimeDataSource
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import com.erns.alertauni.sync.EnvioScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.UUID
@@ -45,6 +49,7 @@ class PostRepositoryImpl @Inject constructor(
     private val dataStoreHelper: DataStoreHelper,
     private val scheduler: EnvioScheduler,
     private val catalogoCache: CatalogoCache,
+    private val realtime: RealtimeDataSource,
     @IoDispatcher private val io: CoroutineDispatcher
 ) : PostRepository {
 
@@ -79,10 +84,80 @@ class PostRepositoryImpl @Inject constructor(
             val cuenta = cuentaActual()
             val desde = muroDao.ultimoCreado(cuenta)?.let { Instant.ofEpochMilli(it).toString() }
             val nuevos = postDataSource.fetchPosts(since = desde)
+            // Room guarda milisegundos y el servidor microsegundos: `created_at > since`
+            // también devuelve el más reciente que ya tenemos. Se cuentan solo los nuevos.
+            val yaEstaban = nuevos.count { muroDao.obtener(cuenta, it.id.toLong()) != null }
             muroDao.upsert(nuevos.map { it.toMuro(cuenta) })
-            nuevos.size
+            nuevos.size - yaEstaban
         }.also { r -> r.exceptionOrNull()?.let { avisarSiPerfilNoExiste(it) } }
     }
+
+    override fun muroEnVivo(): Flow<CambioPost> =
+        realtime.cambiosDePosts().onEach { cambio -> aplicarCambio(cambio) }
+
+    /**
+     * Aplica un evento realtime en Room. Un fallo puntual (p. ej. al pedir el anuncio)
+     * se registra y no corta la suscripción.
+     */
+    private suspend fun aplicarCambio(cambio: CambioPost) = withContext(io) {
+        runCatching {
+            val cuenta = cuentaActual()
+            when (cambio) {
+                // Tras suscribirse (o reconectar) se piden solo los creados después del más
+                // reciente en Room: lo que llegó mientras no había canal no se pierde.
+                CambioPost.Suscrito -> descargarNuevos()
+                    .onSuccess { if (it > 0) Log.d(TAG, "Realtime: $it anuncios recuperados al reconectar") }
+
+                is CambioPost.Nuevo -> {
+                    // El evento trae la fila cruda; el muro necesita curso y destinatario:
+                    // se pide SOLO ese anuncio (no se vuelve a descargar todo el muro).
+                    if (muroDao.obtener(cuenta, cambio.postId) == null) {
+                        muroDao.upsert(postDataSource.fetchPost(cambio.postId).toMuro(cuenta))
+                        Log.d(TAG, "Realtime: anuncio ${cambio.postId} incorporado al muro")
+                    }
+                }
+
+                is CambioPost.Actualizado -> {
+                    val r = cambio.post
+                    val local = muroDao.obtener(cuenta, r.post_id)
+                    val esEstudiante = dataStoreHelper.getUserType() == "STUDENT"
+                    when {
+                        // El estudiante no ve archivados (igual que service-posts).
+                        esEstudiante && r.archived_at != null -> muroDao.borrar(cuenta, r.post_id)
+                        local != null -> muroDao.upsert(
+                            local.copy(
+                                title = r.title.ifBlank { local.title },
+                                content = r.content.ifBlank { local.content },
+                                priority = r.priority,
+                                allowComments = r.allow_comments,
+                                archivedAt = r.archived_at
+                            )
+                        )
+                        // Restaurado y aún no está en Room (p. ej. un estudiante): se pide.
+                        else -> muroDao.upsert(postDataSource.fetchPost(r.post_id).toMuro(cuenta))
+                    }
+                    Log.d(TAG, "Realtime: anuncio ${r.post_id} actualizado")
+                }
+            }
+        }.onFailure {
+            if (it is CancellationException) throw it // salir de la pantalla no es un error
+            Log.w(TAG, "Realtime: no se pudo aplicar $cambio: ${it.message}")
+        }
+    }
+
+    override fun observarPost(postId: Long): Flow<MuroPostEntity?> =
+        dataStoreHelper.userUidFlow.flatMapLatest { cuenta ->
+            if (cuenta.isBlank()) flowOf(null) else muroDao.observarUno(cuenta, postId)
+        }
+
+    override suspend fun actualizarPost(postId: Long, soloSiFalta: Boolean): Result<Unit> =
+        withContext(io) {
+            runCatching {
+                val cuenta = cuentaActual()
+                if (soloSiFalta && muroDao.obtener(cuenta, postId) != null) return@runCatching
+                muroDao.upsert(postDataSource.fetchPost(postId).toMuro(cuenta))
+            }
+        }
 
     override suspend fun encolarAnuncio(anuncio: NuevoAnuncio, borradorId: Long?): String =
         withContext(io) {

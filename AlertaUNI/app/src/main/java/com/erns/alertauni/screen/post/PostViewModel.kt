@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -39,9 +40,12 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.min
 import javax.inject.Inject
 
 /** Anuncio listo para mostrar: textos calculados aquí, no en la interfaz. */
@@ -142,12 +146,32 @@ class PostViewModel @Inject constructor(
     // combine: cualquier cambio en Room (nuevo anuncio, envío confirmado, archivado),
     // en los filtros o en la descarga recalcula el estado. flowOn(Default): filtrar,
     // buscar sin tildes y agrupar por fecha es trabajo de CPU, fuera del hilo principal.
-    val uiState: StateFlow<MuroUiState> =
+    private val estado: Flow<MuroUiState> =
         combine(muro, pendientes, _sync, _filtro, textoAplicado) { posts, pend, sync, filtro, texto ->
             construirEstado(posts, pend, sync, filtro.copy(texto = texto))
+        }.flowOn(default)
+
+    /**
+     * Tiempo real del muro (3.1). Cada evento se guarda en Room y la lista se actualiza
+     * sola por el Flow de Room; aquí solo se mantiene viva la suscripción. Si el canal
+     * cae (sin red), se reintenta con espera creciente: 2, 4, 8, 16 y 32 s.
+     */
+    private val enVivo: Flow<Any> = repository.muroEnVivo()
+        .retryWhen { e, intento ->
+            val espera = 2_000L shl min(intento.toInt(), 4)
+            Log.w(TAG, "Realtime del muro sin conexión (${e.message}); reintento en ${espera / 1000} s")
+            delay(espera)
+            true
         }
-            .flowOn(default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MuroUiState.Cargando)
+
+    // La suscripción realtime va DENTRO del Flow que observa la pantalla: con
+    // WhileSubscribed(5 s) + collectAsStateWithLifecycle, el canal existe solo mientras
+    // el muro está visible (y 5 s más, para no reabrirlo al rotar). Al salir del muro o
+    // pasar la app a segundo plano se cancela y RealtimeDataSource hace removeChannel.
+    val uiState: StateFlow<MuroUiState> = channelFlow {
+        launch { enVivo.collect {} }
+        estado.collect { send(it) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MuroUiState.Cargando)
 
     private val _eventos = Channel<MuroEvento>(Channel.BUFFERED)
     val eventos: Flow<MuroEvento> = _eventos.receiveAsFlow()

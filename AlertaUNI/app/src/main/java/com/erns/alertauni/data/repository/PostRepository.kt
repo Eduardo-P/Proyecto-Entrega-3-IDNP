@@ -3,6 +3,7 @@ package com.erns.alertauni.data.repository
 import com.erns.alertauni.data.local.MuroPostEntity
 import com.erns.alertauni.data.local.PendingPostEntity
 import com.erns.alertauni.data.model.CatalogCourseEntity
+import com.erns.alertauni.data.remote.CambioPost
 import kotlinx.coroutines.flow.Flow
 
 /** Datos de un anuncio que el docente acaba de enviar. */
@@ -31,6 +32,21 @@ interface PostRepository {
 
     /** Descarga solo los creados después del más reciente en Room. Devuelve cuántos llegaron. */
     suspend fun descargarNuevos(): Result<Int>
+
+    /**
+     * Suscripción realtime del muro: cada evento se aplica en Room (y la UI, que observa
+     * Room, se actualiza sola). Vive mientras se recolecte; al cancelarse libera el canal.
+     */
+    fun muroEnVivo(): Flow<CambioPost>
+
+    /** Un anuncio del muro local (cabecera de la pantalla de comentarios). */
+    fun observarPost(postId: Long): Flow<MuroPostEntity?>
+
+    /**
+     * Trae UN anuncio del servidor y lo guarda en Room. Con `soloSiFalta` no llama a la
+     * red si ya está (p. ej. al abrir sus comentarios desde el muro).
+     */
+    suspend fun actualizarPost(postId: Long, soloSiFalta: Boolean = false): Result<Unit>
 
     /**
      * Al pulsar Enviar: guarda el anuncio como pendiente, elimina el borrador

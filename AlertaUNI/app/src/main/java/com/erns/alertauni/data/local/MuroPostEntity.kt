@@ -11,8 +11,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Copia local de un anuncio YA PUBLICADO (confirmado por el servidor).
  * Room es la fuente única de verdad del muro: la UI observa esta tabla y
- * el repositorio la alimenta con lo que descarga (y, en la Fase 4, con los
- * eventos realtime).
+ * el repositorio la alimenta con lo que descarga y con los eventos realtime.
  *
  * `cuenta` = uid de Supabase de la sesión: la misma fila de anuncio puede
  * existir para dos cuentas que usan el mismo teléfono, y cada una ve solo
@@ -59,6 +58,9 @@ interface MuroPostDao {
     @Query("SELECT * FROM muro_post WHERE cuenta = :cuenta AND postId = :postId")
     suspend fun obtener(cuenta: String, postId: Long): MuroPostEntity?
 
+    @Query("SELECT * FROM muro_post WHERE cuenta = :cuenta AND postId = :postId")
+    fun observarUno(cuenta: String, postId: Long): Flow<MuroPostEntity?>
+
     @Query("SELECT MAX(createdAtMillis) FROM muro_post WHERE cuenta = :cuenta")
     suspend fun ultimoCreado(cuenta: String): Long?
 
@@ -73,6 +75,13 @@ interface MuroPostDao {
 
     @Query("DELETE FROM muro_post WHERE cuenta = :cuenta")
     suspend fun borrarCuenta(cuenta: String)
+
+    @Query("DELETE FROM muro_post WHERE cuenta = :cuenta AND postId = :postId")
+    suspend fun borrar(cuenta: String, postId: Long)
+
+    /** El contador de comentarios no es una columna de post: se ajusta al ver los comentarios. */
+    @Query("UPDATE muro_post SET countComments = :total WHERE cuenta = :cuenta AND postId = :postId")
+    suspend fun actualizarConteoComentarios(cuenta: String, postId: Long, total: Int)
 
     /**
      * Descarga completa: deja en Room exactamente lo que devolvió el servidor

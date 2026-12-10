@@ -9,6 +9,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.gotrue.Auth
+import io.github.jan.supabase.realtime.Realtime
 import javax.inject.Singleton
 
 
@@ -23,12 +24,13 @@ object SupabaseModule {
             supabaseUrl = BuildConfig.SUPABASE_URL,
             supabaseKey = BuildConfig.SUPABASE_KEY
         ) {
-//            install(Postgrest)
-//            install(Auth)
-//            install(Realtime)
             httpEngine = io.ktor.client.engine.okhttp.OkHttp.create()
-            install(Functions) // Add this for Edge Functions
+            install(Functions) // Edge Functions
             install(Auth)
+            // Realtime (Postgres Changes) para el muro y los comentarios. Usa el JWT de
+            // Auth al unirse a cada canal, así la RLS filtra los eventos por usuario.
+            // Por defecto cierra el websocket cuando no queda ningún canal.
+            install(Realtime)
 
         }
     }
