@@ -92,10 +92,6 @@ class LoginViewModel @Inject constructor(
                 val googleIdToken = googleIdTokenCredential.idToken
                 val firstname = googleIdTokenCredential.givenName ?: ""
                 val surname = googleIdTokenCredential.familyName ?: ""
-                Log.d(TAG, googleIdToken)
-                Log.d(TAG, googleIdTokenCredential.familyName.toString())
-                Log.d(TAG, googleIdTokenCredential.givenName.toString())
-                Log.d(TAG, googleIdTokenCredential.id)
 
                 authRepository.signInSupaWithGoogle(googleIdToken).onSuccess {
                     val email = it.email ?: ""
