@@ -107,10 +107,10 @@ fun PostCommentScreen(
         },
         bottomBar = {
             EntradaComentario(
-                texto = ui.texto,
+                texto = viewModel.texto,
                 bloqueada = ui.escrituraBloqueada,
                 enviando = ui.enviando,
-                puedeEnviar = ui.puedeEnviar,
+                puedeEnviar = ui.puedeEnviar(viewModel.texto),
                 onTexto = viewModel::onTexto,
                 onEnviar = viewModel::enviar
             )

@@ -1,6 +1,9 @@
 package com.erns.alertauni.screen.post
 
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -40,13 +43,12 @@ data class ComentariosUiState(
     val fechaPost: String = "",
     val comentarios: List<ComentarioUi> = emptyList(),
     val esDocente: Boolean = false,
-    val texto: String = "",
     val enviando: Boolean = false,
     val error: String? = null
 ) {
     /** Comentarios cerrados: nadie escribe (tampoco el docente; decisión documentada). */
     val escrituraBloqueada: Boolean get() = post?.allowComments == false
-    val puedeEnviar: Boolean get() = !escrituraBloqueada && !enviando && texto.isNotBlank()
+    fun puedeEnviar(texto: String): Boolean = !escrituraBloqueada && !enviando && texto.isNotBlank()
 }
 
 /**
@@ -142,18 +144,27 @@ class PostCommentViewModel @Inject constructor(
         }
     }
 
-    fun onTexto(texto: String) = _estado.update { it.copy(texto = texto) }
+    /**
+     * Texto de la entrada como estado de Compose (síncrono), no dentro del StateFlow combinado:
+     * con el viaje combine → stateIn el TextField recibía valores atrasados y, al escribir rápido,
+     * se perdían o desordenaban letras («Gracias profesor» llegó como «Graciaprofesor»).
+     */
+    var texto by mutableStateOf("")
+        private set
+
+    fun onTexto(nuevo: String) { texto = nuevo }
 
     fun enviar() {
         val s = ui.value
-        val contenido = s.texto.trim()
-        if (!s.puedeEnviar || contenido.isEmpty()) return
+        val contenido = texto.trim()
+        if (!s.puedeEnviar(texto) || contenido.isEmpty()) return
         _estado.update { it.copy(enviando = true) }
         viewModelScope.launch {
             repository.sendComment(postId, contenido)
                 .onSuccess { creado ->
                     // El texto se borra solo cuando el servidor confirmó: si falla, no se pierde.
-                    _estado.update { it.copy(enviando = false, texto = "") }
+                    texto = ""
+                    _estado.update { it.copy(enviando = false) }
                     agregar(listOf(creado))
                 }
                 .onFailure { e ->
