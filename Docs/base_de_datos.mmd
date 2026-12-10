@@ -4,8 +4,10 @@ title: AlertaUNI - Base de datos (Parte 3)
 erDiagram
     %% Fuente: Backend/supabase/migrations/20261210000100_esquema_base.sql
     %% Nuevo en la Parte 3: post.priority, post.archived_at, post.client_uuid,
-    %% FK declaradas de post (course_catalog_id, receiver_private, author_id),
-    %% tabla device_token y vínculo user_profile -> auth.users.
+    %% FK declaradas de post (course_catalog_id, author_id), tabla device_token,
+    %% vínculo user_profile -> auth.users y tabla post_receiver (migración
+    %% 20261210000700): un anuncio privado puede ir a VARIOS estudiantes;
+    %% reemplaza a la antigua columna post.receiver_private.
 
     auth_users     ||--o| user_profile       : "user_profile_id"
     auth_users     ||--o{ device_token       : "user_id"
@@ -15,7 +17,8 @@ erDiagram
     course_catalog ||--o{ student_enrollment : "course_catalog_id"
     course_catalog ||--o{ post               : "course_catalog_id"
     professor      ||--o{ post               : "author_id"
-    student        |o--o{ post               : "receiver_private (privados)"
+    post           ||--o{ post_receiver      : "post_id (privados)"
+    student        ||--o{ post_receiver      : "student_id (destinatario)"
     post           ||--o{ comment            : "post_id"
 
     auth_users {
@@ -98,13 +101,17 @@ erDiagram
         text        title                "NOT NULL, 1-120"
         text        content              "NOT NULL, 1-2000"
         bool        is_private           "NOT NULL"
-        uuid        receiver_private  FK "ref student; NOT NULL si is_private"
         bool        allow_comments       "NOT NULL"
         timestamp   trigger_timestamp
         int8        post_id_ref
         int2        priority             "NUEVO: NOT NULL 1 alta, 2 media, 3 baja"
         timestamptz archived_at          "NUEVO: NULL = activo"
         uuid        client_uuid          "NUEVO: UNIQUE, idempotencia"
+    }
+
+    post_receiver {
+        int8 post_id    PK, FK "ref post; ON DELETE CASCADE"
+        uuid student_id PK, FK "ref student; matriculado en el curso del anuncio (RLS)"
     }
 
     comment {

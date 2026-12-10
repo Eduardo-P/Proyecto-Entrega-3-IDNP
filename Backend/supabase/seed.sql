@@ -99,10 +99,10 @@ on conflict do nothing;
 -- ---------------------------------------------------------------------
 insert into public.post
     (post_id, created_at, author_id, author_type, author_name, email, course_catalog_id,
-     title, content, is_private, receiver_private, allow_comments, priority, archived_at)
+     title, content, is_private, allow_comments, priority, archived_at)
 overriding system value
 select v.id, now() - v.hace, p.professor_id, 1, concat_ws(' ', p.firstname, p.surname1, p.surname2), p.email,
-       v.cc_id, v.titulo, v.contenido, v.para is not null, s.student_id, v.comentarios, v.prioridad,
+       v.cc_id, v.titulo, v.contenido, v.para is not null, v.comentarios, v.prioridad,
        case when v.archivado then now() - interval '30 days' end
 from (values
     (1, interval '2 hours',  'esuarezlo@unsa.edu.pe', 'IDNP-2026B-A', 'Cambio de aula para el laboratorio',
@@ -143,11 +143,28 @@ from (values
         'jsalasag@unsa.edu.pe', true, 2, false),
     (13, interval '2 days',  'eportugalpor@unsa.edu.pe', 'EDA-2026B-B',  'Lectura recomendada',
         'Repasen el capítulo de tablas hash antes del laboratorio.',
-        null, true, 3, false)
+        null, true, 3, false),
+    (14, interval '7 hours', 'esuarezlo@unsa.edu.pe', 'IDNP-2026B-A', 'Equipo del laboratorio 8',
+        'Ustedes tres forman el equipo del laboratorio 8. Coordinen por aquí la división del trabajo.',
+        'varios', true, 2, false)
 ) as v(id, hace, prof_email, cc_id, titulo, contenido, para, comentarios, prioridad, archivado)
 join public.professor p on lower(p.email) = v.prof_email
-left join public.student s on lower(s.email) = v.para
 on conflict (post_id) do nothing;
+
+-- Destinatarios de los anuncios privados (el 14 va a varios estudiantes a la vez)
+insert into public.post_receiver (post_id, student_id)
+select v.post_id, s.student_id
+from (values
+    (5,  'esuarezlo@gmail.com'),
+    (6,  'maria.quispe@example.com'),
+    (9,  'esuarezlo@gmail.com'),
+    (12, 'jsalasag@unsa.edu.pe'),
+    (14, 'esuarezlo@gmail.com'),
+    (14, 'maria.quispe@example.com'),
+    (14, 'jose.huaman@example.com')
+) as v(post_id, email)
+join public.student s on lower(s.email) = v.email
+on conflict do nothing;
 
 select setval(pg_get_serial_sequence('public.post', 'post_id'),
               greatest((select max(post_id) from public.post), 1));
