@@ -1,5 +1,13 @@
 package com.erns.alertauni.screen.post
 
+import androidx.compose.foundation.clickable
+
+import androidx.compose.ui.text.style.TextOverflow
+
+import androidx.compose.runtime.mutableStateOf
+
+import androidx.compose.runtime.saveable.rememberSaveable
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,7 +102,7 @@ fun PostCommentScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Comentarios", style = AuText.Headline) },
+                title = { Text("Anuncio", style = AuText.Headline) },
                 navigationIcon = {
                     IconButton(onClick = onVolver) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
                 },
@@ -144,6 +152,17 @@ fun PostCommentScreen(
                             style = AuText.Label, color = MyPrivateFg
                         )
                     }
+                    // Contenido completo: esta pantalla es el destino al tocar una notificación
+                    // (que solo trae título y resumen). Largo → 4 líneas, se expande con un toque.
+                    var expandido by rememberSaveable(post.postId) { mutableStateOf(false) }
+                    Text(
+                        post.content,
+                        style = AuText.Body,
+                        color = MyForegroundColor,
+                        maxLines = if (expandido) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { expandido = !expandido }
+                    )
                     Text(
                         "${ui.fechaPost} · ${comentariosTexto(post.countComments)}",
                         style = AuText.Caption, color = MyMutedForegroundColor
