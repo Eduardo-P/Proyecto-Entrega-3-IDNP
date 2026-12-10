@@ -1,6 +1,6 @@
 # AlertaUNI — Proyecto Integrador Parte 3 (IDNP, UNSA)
 
-Aplicación Android para que los **docentes** publiquen anuncios (públicos para un curso o privados para un estudiante) y los **estudiantes** los reciban, los comenten y vean sus cursos. Esta entrega añade un backend real en Supabase, tiempo real, trabajo sin conexión y notificaciones push.
+Aplicación Android para que los **docentes** publiquen anuncios (públicos para un curso o privados para uno o varios estudiantes) y los **estudiantes** los reciban, los comenten y vean sus cursos. Esta entrega añade un backend real en Supabase, tiempo real, trabajo sin conexión y notificaciones push.
 
 **APK:** [Releases → v1.1](https://github.com/Eduardo-P/Proyecto-Entrega-3-IDNP/releases/tag/v1.1) (`AlertaUNI.apk`, firmado con la clave de depuración del equipo).
 
@@ -18,9 +18,9 @@ Solo pueden entrar correos precargados en la base de datos; cualquier otro ve «
 ## Funcionalidades
 
 ### Docente
-- **Muro de anuncios** ordenado del más reciente al más antiguo, agrupado por fecha (Hoy, Esta semana…). Tarjetas con curso, tipo (Público / Privado con «Para: Nombre»), prioridad (franja de color + chip), resumen de 2 líneas, fecha amigable y número de comentarios.
+- **Muro de anuncios** ordenado del más reciente al más antiguo, agrupado por fecha (Hoy, Esta semana…). Tarjetas con curso, tipo (Público / Privado con «Para: Ana, Luis y 2 más»), prioridad (franja de color + chip), resumen de 2 líneas, fecha amigable y número de comentarios.
 - **Búsqueda y filtros**: búsqueda fija por título o contenido (sin distinguir mayúsculas ni tildes, con resaltado y contador) y chips de curso, tipo, prioridad y archivados.
-- **Nuevo anuncio**: un solo formulario Público/Privado; curso; estudiante elegido en una hoja inferior con búsqueda; prioridad Alta/Media/Baja; permitir comentarios; resumen del destinatario («Lo recibirán los 5 estudiantes de IDNP») y confirmación en los privados.
+- **Nuevo anuncio**: un solo formulario Público/Privado; curso; uno o varios estudiantes elegidos en una hoja inferior con búsqueda, casillas y «Seleccionar todos» (los elegidos se ven como chips que se pueden quitar); prioridad Alta/Media/Baja; permitir comentarios; resumen del destinatario («Lo recibirán los 5 estudiantes de IDNP») y confirmación en los privados. Un privado para varios estudiantes es **un solo anuncio**: todos ven a quiénes va y comparten el hilo de comentarios con el docente.
 - **Borrador automático** mientras se escribe; al volver se ofrece recuperarlo. Pantalla «Borradores». Un borrador nunca se publica solo.
 - **Envío sin conexión**: al publicar sin red el anuncio queda «Pendiente de envío» y se envía solo al volver la conexión, aunque la app esté cerrada, sin duplicarse.
 - **Menú ⋮** de cada anuncio: ver comentarios, habilitar/deshabilitar comentarios, archivar (con «Deshacer») y restaurar. Todo se guarda en el servidor.
@@ -29,14 +29,14 @@ Solo pueden entrar correos precargados en la base de datos; cualquier otro ve «
 - **Nuevo curso**: elegir un curso del catálogo o crear uno nuevo (nombre + acrónimo), semestre, grupo A–D y tipo (Teoría/Práctica/Laboratorio). El servidor genera un código aleatorio y único y valida que el grupo no exista.
 
 ### Estudiante
-- **Muro** con los anuncios públicos de sus cursos y los privados dirigidos a él («Solo para ti»), en tiempo real, con búsqueda y filtros (sin gestión ni archivados).
+- **Muro** con los anuncios públicos de sus cursos y los privados dirigidos a él («Solo para ti» o, si va a varios, «Para ti y 2 más»), en tiempo real, con búsqueda y filtros (sin gestión ni archivados).
 - **Comentarios**: ver y publicar en tiempo real si el docente los permite; si no, la entrada aparece bloqueada con una explicación.
 - **Mis cursos**: cursos en los que está matriculado, con su docente.
 - **Unirme a un curso** por código de clase, con los estados diseñados en la Parte 1: buscando, curso encontrado (vista previa con docente y grupo), código no encontrado o matrícula cerrada (rojo), ya inscrito (naranja), matriculando, error con reintento y diálogo de éxito. Al unirse, los anuncios del curso aparecen en su muro.
 - **Mis docentes** (contactos) con acceso a escribirles por correo.
 
 ### Ambos
-- **Notificaciones push** al publicarse un anuncio que les corresponde (público: matriculados del curso y docente; privado: el estudiante y el docente). Muestran el curso, el título y un resumen corto; al tocarlas se abre ese anuncio. Llegan con la app cerrada.
+- **Notificaciones push** al publicarse un anuncio que les corresponde (público: matriculados del curso y docente; privado: los estudiantes elegidos y el docente). Muestran el curso, el título y un resumen corto; al tocarlas se abre ese anuncio. Llegan con la app cerrada.
 - **Descarga mínima**: tras iniciar sesión solo se descargan los anuncios del usuario; los comentarios, solo al abrir un anuncio.
 
 ---
@@ -88,7 +88,7 @@ flowchart LR
 
 **Sin duplicados:** el teléfono genera `client_uuid` al pulsar Publicar y lo envía en cada intento; en el servidor `post.client_uuid` es `UNIQUE` y la inserción usa `ON CONFLICT DO NOTHING`, devolviendo el anuncio existente.
 
-**Privacidad:** un anuncio privado solo es visible para su autor y su destinatario, garantizado por RLS en Postgres (aplica a las Edge Functions, a la API y a Realtime), no por la interfaz.
+**Privacidad:** un anuncio privado solo es visible para su autor y sus destinatarios (tabla `post_receiver`), garantizado por RLS en Postgres (aplica a las Edge Functions, a la API y a Realtime), no por la interfaz.
 
 ---
 
@@ -98,7 +98,7 @@ Diagrama ER actualizado: [`Docs/base_de_datos.mmd`](Docs/base_de_datos.mmd) (Mer
 
 ![Diagrama ER](Docs/base_de_datos.png)
 
-Novedades respecto al proyecto base: `post.priority`, `post.archived_at`, `post.client_uuid` (UNIQUE), claves foráneas declaradas de `post` y tabla `device_token` (tokens FCM de docentes y estudiantes, varios dispositivos por usuario). Las migraciones están en [`Backend/supabase/migrations/`](Backend/supabase/migrations) y los datos precargados en [`Backend/supabase/seed.sql`](Backend/supabase/seed.sql).
+Novedades respecto al proyecto base: `post.priority`, `post.archived_at`, `post.client_uuid` (UNIQUE), claves foráneas declaradas de `post` tabla `device_token` (tokens FCM de docentes y estudiantes, varios dispositivos por usuario) y tabla `post_receiver` (destinatarios de un privado, uno o varios; reemplaza a `post.receiver_private`). El anuncio y sus destinatarios se guardan en una sola transacción (RPC `publicar_post`), así Realtime nunca ve un privado sin destinatarios. Las migraciones están en [`Backend/supabase/migrations/`](Backend/supabase/migrations) y los datos precargados en [`Backend/supabase/seed.sql`](Backend/supabase/seed.sql).
 
 ---
 
