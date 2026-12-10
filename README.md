@@ -24,12 +24,15 @@ Solo pueden entrar correos precargados en la base de datos; cualquier otro ve «
 - **Borrador automático** mientras se escribe; al volver se ofrece recuperarlo. Pantalla «Borradores». Un borrador nunca se publica solo.
 - **Envío sin conexión**: al publicar sin red el anuncio queda «Pendiente de envío» y se envía solo al volver la conexión, aunque la app esté cerrada, sin duplicarse.
 - **Menú ⋮** de cada anuncio: ver comentarios, habilitar/deshabilitar comentarios, archivar (con «Deshacer») y restaurar. Todo se guarda en el servidor.
-- **Comentarios** en tiempo real, estilo chat; contactos (estudiantes por curso) y cursos que dicta.
+- **Comentarios** en tiempo real, estilo chat; contactos (estudiantes por curso).
+- **Cursos que dicto** (idea de la Parte 1): cada grupo muestra su **código de clase** (copiar y compartir), el número de estudiantes, un Switch para **abrir o cerrar la matrícula** (cerrada = el código no funciona) y **Regenerar** (el código anterior deja de funcionar).
+- **Nuevo curso**: elegir un curso del catálogo o crear uno nuevo (nombre + acrónimo), semestre, grupo A–D y tipo (Teoría/Práctica/Laboratorio). El servidor genera un código aleatorio y único y valida que el grupo no exista.
 
 ### Estudiante
 - **Muro** con los anuncios públicos de sus cursos y los privados dirigidos a él («Solo para ti»), en tiempo real, con búsqueda y filtros (sin gestión ni archivados).
 - **Comentarios**: ver y publicar en tiempo real si el docente los permite; si no, la entrada aparece bloqueada con una explicación.
-- **Mis cursos**: cursos en los que está matriculado, con su docente; «Unirme a un curso» con el código de clase.
+- **Mis cursos**: cursos en los que está matriculado, con su docente.
+- **Unirme a un curso** por código de clase, con los estados diseñados en la Parte 1: buscando, curso encontrado (vista previa con docente y grupo), código no encontrado o matrícula cerrada (rojo), ya inscrito (naranja), matriculando, error con reintento y diálogo de éxito. Al unirse, los anuncios del curso aparecen en su muro.
 - **Mis docentes** (contactos) con acceso a escribirles por correo.
 
 ### Ambos
@@ -65,7 +68,7 @@ flowchart LR
 | Segundo plano | `sync/` | Workers de publicación pendiente y de registro del token FCM |
 | Servicios | `services/` | `MiFirebaseService`, canal y construcción de notificaciones |
 
-**Backend** (`Backend/supabase/`): Postgres con RLS en todas las tablas, Supabase Auth con Google, 15 Edge Functions (Deno/TypeScript) y Realtime sobre `post` y `comment`.
+**Backend** (`Backend/supabase/`): Postgres con RLS en todas las tablas, Supabase Auth con Google, 18 Edge Functions (Deno/TypeScript) y Realtime sobre `post` y `comment`.
 
 ### Mecanismos técnicos
 
@@ -122,7 +125,7 @@ El inicio de sesión con Google solo funciona si la huella SHA-1 de la clave que
    npx supabase login
    npx supabase link --project-ref <ref>
    npx supabase db push --include-seed   # migraciones + datos precargados (seed.sql)
-   npx supabase functions deploy         # las 15 Edge Functions
+   npx supabase functions deploy         # las 18 Edge Functions
    ```
 2. **Firebase**: crear un proyecto, registrar la app Android `com.erns.alertauni.a4` con su SHA-1 y descargar `google-services.json`.
 3. **Google Sign-In**: en el proyecto de Google Cloud creado por Firebase, configurar la pantalla de consentimiento OAuth (añadir los correos de prueba o publicarla) y crear un cliente OAuth **Web** y uno **Android** (paquete + SHA-1). En Supabase → Authentication → Providers → Google, habilitar Google con el cliente Web.
