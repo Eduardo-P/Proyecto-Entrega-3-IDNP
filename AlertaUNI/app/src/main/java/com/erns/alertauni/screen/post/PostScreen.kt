@@ -172,7 +172,8 @@ fun PostScreen(
                 onCurso = viewModel::onCurso,
                 onTipo = viewModel::onTipo,
                 onPrioridad = viewModel::onPrioridad,
-                onArchivados = viewModel::onArchivados
+                onArchivados = viewModel::onArchivados,
+                mostrarArchivados = esDocente
             )
         }
         when (val estado = uiState) {

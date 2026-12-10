@@ -238,7 +238,8 @@ fun AnuncioCard(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(Icons.Filled.Person, null, tint = MyPrivateFg, modifier = Modifier.size(14.dp))
                             Text(
-                                "Para: ${post.receiverName ?: "estudiante"}",
+                                // El estudiante solo ve privados dirigidos a él (RLS): «Solo para ti».
+                                if (gestionable) "Para: ${post.receiverName ?: "estudiante"}" else "Solo para ti",
                                 style = AuText.Label,
                                 color = MyPrivateFg,
                                 maxLines = 1,

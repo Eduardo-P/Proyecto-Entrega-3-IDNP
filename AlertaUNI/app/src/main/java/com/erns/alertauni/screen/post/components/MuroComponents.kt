@@ -80,6 +80,24 @@ fun MuroHeader(
     titulo: String = "Anuncios",
     accion: (@Composable () -> Unit)? = null
 ) {
+    CabeceraPantalla(usuario, titulo, accion) {
+        Spacer(Modifier.height(10.dp))
+        CampoBusqueda(texto, onTexto)
+    }
+}
+
+/**
+ * Cabecera azul común a las pestañas (Anuncios, Contactos, Cursos): nombre del usuario,
+ * título, acción opcional y contenido extra debajo (p. ej. la búsqueda del muro).
+ * Respeta la barra de estado (la cabecera base de Cursos se dibujaba debajo de ella).
+ */
+@Composable
+fun CabeceraPantalla(
+    usuario: String,
+    titulo: String,
+    accion: (@Composable () -> Unit)? = null,
+    debajo: @Composable () -> Unit = {}
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -94,8 +112,7 @@ fun MuroHeader(
             }
             accion?.invoke()
         }
-        Spacer(Modifier.height(10.dp))
-        CampoBusqueda(texto, onTexto)
+        debajo()
     }
 }
 
@@ -181,7 +198,9 @@ fun FiltrosChips(
     onCurso: (String?) -> Unit,
     onTipo: (Boolean?) -> Unit,
     onPrioridad: (Int?) -> Unit,
-    onArchivados: (Boolean) -> Unit
+    onArchivados: (Boolean) -> Unit,
+    /** false para el estudiante: los archivados no llegan a su muro, el chip no tendría sentido. */
+    mostrarArchivados: Boolean = true
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -214,7 +233,7 @@ fun FiltrosChips(
                 onElegir = onPrioridad
             )
         }
-        if (!filtro.archivados) {
+        if (!filtro.archivados && mostrarArchivados) {
             item { ChipArchivados(false, onArchivados) }
         }
     }

@@ -138,8 +138,11 @@ fun PostCommentScreen(
                         PrioridadChip(post.priority)
                     }
                     Text(post.title, style = AuText.Title, color = MyForegroundColor)
-                    if (post.isPrivate && post.receiverName != null) {
-                        Text("Para: ${post.receiverName}", style = AuText.Label, color = MyPrivateFg)
+                    if (post.isPrivate) {
+                        Text(
+                            if (ui.esDocente) "Para: ${post.receiverName ?: "estudiante"}" else "Solo para ti",
+                            style = AuText.Label, color = MyPrivateFg
+                        )
                     }
                     Text(
                         "${ui.fechaPost} · ${comentariosTexto(post.countComments)}",
