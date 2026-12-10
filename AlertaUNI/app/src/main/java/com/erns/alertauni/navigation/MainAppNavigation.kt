@@ -60,6 +60,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.first
 
 
 @Composable
@@ -112,6 +121,17 @@ fun MainMenuScreen(userType: String) {
     val scope = rememberCoroutineScope()
     val currentBackStackEntry = navController.currentBackStackEntryAsState()
     val currentDestination = currentBackStackEntry.value?.destination?.route
+
+    // Notificación tocada → se abre ese anuncio (detalle + comentarios); Atrás vuelve al muro.
+    // Si la app estaba cerrada, este menú aparece tras iniciar sesión y entonces se navega.
+    val anuncioPendiente by AperturaDesdeNotificacion.postId.collectAsStateWithLifecycle()
+    LaunchedEffect(anuncioPendiente) {
+        val id = anuncioPendiente ?: return@LaunchedEffect
+        navController.currentBackStackEntryFlow.first() // espera a que el NavHost tenga su grafo
+        navController.navigate(RouteScreen.Comment.route + "/$id") { launchSingleTop = true }
+        AperturaDesdeNotificacion.consumir()
+    }
+    PedirPermisoNotificaciones()
 
     if (userType == "PROFESSOR") {
         items.addAll(
@@ -315,3 +335,21 @@ fun MainMenuScreen(userType: String) {
     }
 }
 
+/**
+ * Android 13+: pide POST_NOTIFICATIONS una vez que el usuario ya inició sesión y está en la
+ * app (antes de que pueda llegar un aviso), no al abrirla en frío sobre la pantalla de login.
+ * LaunchedEffect(Unit): una sola vez por entrada al menú principal.
+ */
+@Composable
+private fun PedirPermisoNotificaciones() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
+        Log.d("Notificaciones", "Permiso de notificaciones ${if (concedido) "concedido" else "denegado"}")
+    }
+    LaunchedEffect(Unit) {
+        val concedido = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!concedido) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+}
