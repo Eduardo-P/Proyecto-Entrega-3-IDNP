@@ -1,0 +1,9 @@
+# Supabase CLI (estado local del enlace y secretos)
+Backend/supabase/.temp/
+Backend/supabase/.branches/
+**/.env
+**/.env.*
+!**/.env.example
+# Claves de cuentas de servicio (nunca al repo)
+*service-account*.json
+*-firebase-adminsdk-*.json

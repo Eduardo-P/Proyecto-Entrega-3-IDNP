@@ -13,3 +13,14 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Configuracion privada de Firebase (cada equipo usa la suya)
+app/google-services.json
+# Claves de firma
+*.jks
+*.keystore
+# Archivos locales de herramientas
+.kotlin/
+pglite-debug.log
+skills-lock.json
+.firebaserc
