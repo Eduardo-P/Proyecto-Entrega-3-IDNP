@@ -30,4 +30,7 @@ object DatabaseModule {
 
     @Provides
     fun providePendingPostDao(db: AppDatabase): PendingPostDao = db.pendingPostDao()
+
+    @Provides
+    fun provideNotificacionDao(db: AppDatabase): com.erns.alertauni.data.local.NotificacionDao = db.notificacionDao()
 }

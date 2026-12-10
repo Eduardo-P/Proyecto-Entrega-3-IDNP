@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+: mostrar notificaciones requiere permiso en tiempo de ejecución -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:networkSecurityConfig="@xml/network_security_config"
@@ -19,6 +21,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.AlertaUNI">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -37,6 +40,16 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+        <!-- Avisos que muestra el sistema con la app cerrada: canal, ícono y color propios -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="anuncios" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notificacion" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notificacion" />
         <service
             android:name=".services.MiFirebaseService"
             android:exported="false">
