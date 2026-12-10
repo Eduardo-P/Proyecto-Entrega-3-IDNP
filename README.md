@@ -2,7 +2,7 @@
 
 Aplicación Android para que los **docentes** publiquen anuncios (públicos para un curso o privados para un estudiante) y los **estudiantes** los reciban, los comenten y vean sus cursos. Esta entrega añade un backend real en Supabase, tiempo real, trabajo sin conexión y notificaciones push.
 
-**APK:** [Releases → v1.0](https://github.com/Eduardo-P/Proyecto-Entrega-3-IDNP/releases/tag/v1.0) (`AlertaUNI.apk`, firmado con la clave de depuración del equipo).
+**APK:** [Releases → v1.1](https://github.com/Eduardo-P/Proyecto-Entrega-3-IDNP/releases/tag/v1.1) (`AlertaUNI.apk`, firmado con la clave de depuración del equipo).
 
 **Cuentas de prueba** (precargadas, inicio de sesión con Google):
 
