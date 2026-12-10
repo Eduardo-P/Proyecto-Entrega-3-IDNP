@@ -26,6 +26,21 @@ data class PublishPostResponse(
 
 /** Cuerpo de service-posts: `since` (ISO-8601) para descarga incremental. */
 @Serializable
+data class ArchivePostRequest(
+    @SerialName("post_id") val postId: Long,
+    @SerialName("archived") val archived: Boolean
+)
+
+@Serializable
+data class AllowCommentsRequest(
+    @SerialName("post_id") val postId: Long,
+    @SerialName("allow_comments") val allowComments: Boolean
+)
+
+@Serializable
+data class PostIdRequest(@SerialName("post_id") val postId: Long)
+
+@Serializable
 data class PostsRequest(
     @SerialName("since") val since: String? = null
 )

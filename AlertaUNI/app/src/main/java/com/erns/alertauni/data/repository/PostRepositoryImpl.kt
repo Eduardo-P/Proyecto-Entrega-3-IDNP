@@ -6,6 +6,7 @@ import com.erns.alertauni.common.AppEvent
 import com.erns.alertauni.common.AppEventManager
 import com.erns.alertauni.data.di.IoDispatcher
 import com.erns.alertauni.data.local.AppDatabase
+import com.erns.alertauni.data.local.CatalogoCache
 import com.erns.alertauni.data.local.EstadoEnvio
 import com.erns.alertauni.data.local.MuroPostDao
 import com.erns.alertauni.data.local.MuroPostEntity
@@ -14,6 +15,7 @@ import com.erns.alertauni.data.local.PendingPostEntity
 import com.erns.alertauni.data.local.toMuro
 import com.erns.alertauni.data.model.BackendException
 import com.erns.alertauni.data.model.CatalogCourseEntity
+import com.erns.alertauni.data.model.PostEntity
 import com.erns.alertauni.data.remote.PostDataSource
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import com.erns.alertauni.sync.EnvioScheduler
@@ -42,6 +44,7 @@ class PostRepositoryImpl @Inject constructor(
     private val postDataSource: PostDataSource,
     private val dataStoreHelper: DataStoreHelper,
     private val scheduler: EnvioScheduler,
+    private val catalogoCache: CatalogoCache,
     @IoDispatcher private val io: CoroutineDispatcher
 ) : PostRepository {
 
@@ -133,8 +136,50 @@ class PostRepositoryImpl @Inject constructor(
         pendingDao.porReanudar(cuenta).forEach { scheduler.programar(it.clientUuid) }
     }
 
+    override suspend fun setArchivado(postId: Long, archivado: Boolean): Result<Unit> =
+        actualizarOptimista(
+            postId,
+            local = { it.copy(archivedAt = if (archivado) Instant.now().toString() else null) },
+            servidor = { postDataSource.setArchived(postId, archivado) }
+        )
+
+    override suspend fun setComentariosHabilitados(postId: Long, habilitados: Boolean): Result<Unit> =
+        actualizarOptimista(
+            postId,
+            local = { it.copy(allowComments = habilitados) },
+            servidor = { postDataSource.setAllowComments(postId, habilitados) }
+        )
+
+    /**
+     * Acciones de gestión con actualización optimista:
+     *  1. se escribe el cambio en Room → la UI responde al instante (el Flow emite);
+     *  2. se confirma en el servidor (la fuente real) y se guarda la fila que devuelve;
+     *  3. si el servidor falla, se restaura la fila original en Room.
+     */
+    private suspend fun actualizarOptimista(
+        postId: Long,
+        local: (MuroPostEntity) -> MuroPostEntity,
+        servidor: suspend () -> PostEntity
+    ): Result<Unit> = withContext(io) {
+        val cuenta = runCatching { cuentaActual() }.getOrElse { return@withContext Result.failure(it) }
+        val original = muroDao.obtener(cuenta, postId)
+        original?.let { muroDao.upsert(local(it)) }
+        runCatching { muroDao.upsert(servidor().toMuro(cuenta)) }
+            .onFailure { e ->
+                original?.let { muroDao.upsert(it) }
+                Log.w(TAG, "Acción sobre el anuncio $postId revertida: ${e.message}")
+            }
+    }
+
+    /** Primero el servidor; sin conexión, la última lista guardada (para enviar offline). */
     override suspend fun getCourseCatalog(): Result<List<CatalogCourseEntity>> = withContext(io) {
+        val cuenta = dataStoreHelper.getUserUid()
         runCatching { postDataSource.fetchCourseCatalog() }
+            .onSuccess { if (cuenta.isNotBlank()) catalogoCache.guardarCursos(cuenta, it) }
+            .recoverCatching { e ->
+                if (e is BackendException || cuenta.isBlank()) throw e
+                catalogoCache.leerCursos(cuenta) ?: throw e
+            }
     }
 
     private suspend fun cuentaActual(): String {

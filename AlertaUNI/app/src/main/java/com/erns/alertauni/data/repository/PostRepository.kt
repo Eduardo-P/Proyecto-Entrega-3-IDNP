@@ -47,5 +47,11 @@ interface PostRepository {
     /** Reprograma los pendientes de la cuenta (tras iniciar sesión o abrir el muro). */
     suspend fun reanudarPendientes()
 
+    /** Archiva/restaura en el servidor y guarda en Room la fila que devuelve. */
+    suspend fun setArchivado(postId: Long, archivado: Boolean): Result<Unit>
+
+    /** Habilita/deshabilita comentarios en el servidor y actualiza Room. */
+    suspend fun setComentariosHabilitados(postId: Long, habilitados: Boolean): Result<Unit>
+
     suspend fun getCourseCatalog(): Result<List<CatalogCourseEntity>>
 }
