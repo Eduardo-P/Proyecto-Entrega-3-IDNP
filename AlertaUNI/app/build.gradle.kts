@@ -1,3 +1,13 @@
+import java.util.Properties
+
+// Credenciales locales: se leen de local.properties (no se sube a git).
+// Ver local.properties.example y la sección de configuración del README.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun localProp(key: String): String = localProps.getProperty(key) ?: ""
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -13,13 +23,19 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.erns.alertauni"
+        // Distinto del namespace: el par com.erns.alertauni + SHA-1 ya estaba registrado
+        // en otro proyecto de Google, y el login con Google exige un cliente OAuth Android propio.
+        applicationId = "com.erns.alertauni.a4"
         minSdk = 28
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "SUPABASE_URL", "\"${localProp("supabase.url")}\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"${localProp("supabase.key")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProp("google.webClientId")}\"")
     }
 
     buildTypes {
@@ -40,6 +56,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     sourceSets {
         getByName("main") {

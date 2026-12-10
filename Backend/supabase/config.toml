@@ -1,4 +1,5 @@
-project_id = "asbfudrltxymfxwahmiy"
+# Identificador local del proyecto (el enlace al remoto lo guarda `supabase link`).
+project_id = "alertauni"
 
 [functions.service-posts]
 verify_jwt = false

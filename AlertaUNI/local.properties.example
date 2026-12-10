@@ -1,0 +1,10 @@
+# Copia estas claves al final de AlertaUNI/local.properties (ese archivo NO se sube a git).
+# Son valores públicos (van dentro del APK), pero cada equipo usa los de su propio proyecto.
+
+# Supabase → Project Settings → API Keys → Legacy → anon public (JWT "eyJ...")
+supabase.url=https://TU_PROJECT_REF.supabase.co
+supabase.key=TU_SUPABASE_ANON_KEY
+
+# Google Cloud → Clientes → ID de cliente OAuth de tipo "Aplicación web"
+# (el mismo configurado en Supabase → Authentication → Providers → Google)
+google.webClientId=TU_CLIENT_ID_WEB.apps.googleusercontent.com
