@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -40,7 +42,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.erns.alertauni.R
-import com.erns.alertauni.data.model.PostEntity
+import com.erns.alertauni.data.local.EstadoEnvio
+import com.erns.alertauni.data.local.MuroPostEntity
+import com.erns.alertauni.data.local.PendingPostEntity
 import com.erns.alertauni.screen.common.SearchBoxComponent
 import com.erns.alertauni.screen.common.UserInitialCircle
 import com.erns.alertauni.ui.theme.MyBorderColor
@@ -62,6 +66,8 @@ fun PostScreen(
     val postViewModel: PostViewModel = hiltViewModel()
     val scope = rememberCoroutineScope()
     val announcementState = postViewModel.announcements.collectAsState()
+    val pendientesState = postViewModel.pendientes.collectAsState()
+    val syncState = postViewModel.syncState.collectAsState()
     val catalogCourseState = postViewModel.catalogCourses.collectAsState()
     val showAddDialog = remember { mutableStateOf(false) }
     val searchQuery = remember { mutableStateOf("") }
@@ -78,6 +84,8 @@ fun PostScreen(
             showAddDialog.value = false
             postViewModel.sendPost(
                 courseCatalogId,
+                courseCode,
+                courseName,
                 titlePost,
                 contentPost
             )
@@ -110,7 +118,11 @@ fun PostScreen(
         "Anuncios",
         searchQuery = searchQuery,
         notificacionesFiltradas = announcementState.value,
-        onClickComment
+        pendientes = pendientesState.value,
+        avisoSync = (syncState.value as? PostViewModel.SyncState.Error)?.message,
+        onReintentar = postViewModel::reintentar,
+        onDescartar = postViewModel::descartar,
+        onClickComment = onClickComment
     )
 
 }
@@ -121,7 +133,11 @@ fun BoardLayout(
     username: String,
     title: String,
     searchQuery: MutableState<String>,
-    notificacionesFiltradas: List<PostEntity>,
+    notificacionesFiltradas: List<MuroPostEntity>,
+    pendientes: List<PendingPostEntity>,
+    avisoSync: String?,
+    onReintentar: (String) -> Unit,
+    onDescartar: (String) -> Unit,
     onClickComment: (String) -> Unit
 ) {
 
@@ -131,7 +147,15 @@ fun BoardLayout(
             .background(MySecondaryColor)
     ) {
         SearchBoxComponent(username, title)
-        AnnounceList(notificacionesFiltradas, onClickComment)
+        if (avisoSync != null) {
+            Text(
+                text = avisoSync,
+                color = MyMutedForegroundColor,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
+        AnnounceList(notificacionesFiltradas, pendientes, onReintentar, onDescartar, onClickComment)
     }
 
 }
@@ -139,14 +163,21 @@ fun BoardLayout(
 
 @Composable
 fun AnnounceList(
-    announcements: List<PostEntity>,
+    announcements: List<MuroPostEntity>,
+    pendientes: List<PendingPostEntity>,
+    onReintentar: (String) -> Unit,
+    onDescartar: (String) -> Unit,
     onClickComment: (String) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
     ) {
-        items(announcements) { announce ->
+        // Pendientes arriba, con estilo propio: nunca se confunden con publicados.
+        items(pendientes, key = { "pend_" + it.clientUuid }) { p ->
+            PendienteCard(p, onReintentar, onDescartar)
+        }
+        items(announcements, key = { "post_" + it.postId }) { announce ->
             MessageCard(announce, onClickComment)
         }
 
@@ -156,7 +187,7 @@ fun AnnounceList(
 
 @Composable
 fun MessageCard(
-    announce: PostEntity,
+    announce: MuroPostEntity,
     onClickComment: (String) -> Unit
 ) {
     Card(
@@ -164,7 +195,7 @@ fun MessageCard(
             .fillMaxWidth()
             .height(220.dp)
             .padding(8.dp)
-            .clickable(onClick = { onClickComment(announce.id.toString()) }),
+            .clickable(onClick = { onClickComment(announce.postId.toString()) }),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         colors = CardDefaults.cardColors(containerColor = MySurfaceColor)
     ) {
@@ -204,7 +235,7 @@ fun MessageCard(
                     )
                 }
                 Text(
-                    text = announce.date,
+                    text = announce.published,
                     fontSize = 16.sp,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
@@ -241,9 +272,9 @@ fun MessageCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    UserInitialCircle(announce.authorName ?: "X")
+                    UserInitialCircle(announce.authorName.ifBlank { "X" })
                     Text(
-                        text = announce.authorName ?: "Desconocido",
+                        text = announce.authorName.ifBlank { "Desconocido" },
                         color = MyMutedForegroundColor,
                         fontSize = 16.sp,
                         maxLines = Int.MAX_VALUE,
@@ -276,5 +307,50 @@ fun MessageCard(
 
         }
 
+    }
+}
+
+
+/**
+ * Anuncio enviado que el servidor aún no confirma. Provisional: la tarjeta
+ * definitiva (reloj, estilo propio) se porta en la Fase 3.
+ */
+@Composable
+fun PendienteCard(
+    pendiente: PendingPostEntity,
+    onReintentar: (String) -> Unit,
+    onDescartar: (String) -> Unit
+) {
+    val estado = when (pendiente.estado) {
+        EstadoEnvio.ENVIANDO -> "Enviando…"
+        EstadoEnvio.ERROR -> "No se pudo enviar"
+        else -> "Pendiente de envío"
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "⏱ $estado · ${pendiente.courseCode}",
+                color = if (pendiente.estado == EstadoEnvio.ERROR) MaterialTheme.colorScheme.error else MyMutedForegroundColor,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+            Text(text = pendiente.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            if (pendiente.estado == EstadoEnvio.ERROR && pendiente.ultimoError != null) {
+                Text(text = pendiente.ultimoError, fontSize = 13.sp, color = MyMutedForegroundColor)
+            }
+            if (pendiente.estado != EstadoEnvio.ENVIANDO) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pendiente.estado == EstadoEnvio.ERROR) {
+                        TextButton(onClick = { onReintentar(pendiente.clientUuid) }) { Text("Reintentar") }
+                    }
+                    TextButton(onClick = { onDescartar(pendiente.clientUuid) }) { Text("Descartar") }
+                }
+            }
+        }
     }
 }
