@@ -14,7 +14,6 @@ import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import com.erns.alertauni.ui.theme.esAlturaCompacta
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.runtime.SideEffect
@@ -25,7 +24,6 @@ import com.erns.alertauni.ui.theme.MyPrimaryColor
 import com.erns.alertauni.ui.theme.MyPrimaryForegroundColor
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -171,16 +169,17 @@ fun MainMenuScreen(userType: String) {
                     contentColor = MyPrimaryForegroundColor,
                     shape = RoundedCornerShape(16.dp)
                 )
-            } else if (currentDestination == RouteMainMenu.Courses.route) {
-                FloatingActionButton(
-                    shape = CircleShape,
-                    onClick = fabAction.value
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add",
-                    )
-                }
+            } else if (currentDestination == RouteMainMenu.Courses.route && userType == "STUDENT") {
+                // Solo el estudiante se une a cursos (service-course-enroll exige rol estudiante).
+                ExtendedFloatingActionButton(
+                    onClick = fabAction.value,
+                    modifier = if (usarRiel) Modifier.navigationBarsPadding() else Modifier,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Unirme a un curso") },
+                    containerColor = MyPrimaryColor,
+                    contentColor = MyPrimaryForegroundColor,
+                    shape = RoundedCornerShape(16.dp)
+                )
             }
         },
         bottomBar = {
