@@ -2,8 +2,6 @@ package com.erns.alertauni.data.di
 
 import com.erns.alertauni.data.repository.AccountRepository
 import com.erns.alertauni.data.repository.AccountRepositoryImpl
-import com.erns.alertauni.data.repository.AnnounceRepository
-import com.erns.alertauni.data.repository.AnnounceRepositoryImpl
 import com.erns.alertauni.data.repository.AuthRepository
 import com.erns.alertauni.data.repository.AuthRepositoryImpl
 import com.erns.alertauni.data.repository.CommentRepository
@@ -76,9 +74,4 @@ abstract class RepositoryModule {
         contactRepositoryImpl: ContactRepositoryImpl
     ): ContactRepository
 
-    @Binds
-    @Singleton
-    abstract fun bindAnnounceRepository(
-        announceRepositoryImpl: AnnounceRepositoryImpl
-    ): AnnounceRepository
 }

@@ -1,7 +1,28 @@
 package com.erns.alertauni.navigation
 
 import androidx.compose.foundation.layout.padding
+import android.app.Activity
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import com.erns.alertauni.ui.theme.esAlturaCompacta
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import com.erns.alertauni.ui.theme.MyPrimaryColor
+import com.erns.alertauni.ui.theme.MyPrimaryForegroundColor
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FloatingActionButton
@@ -16,6 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -31,6 +54,14 @@ import com.erns.alertauni.screen.login.LoginScreen
 import com.erns.alertauni.screen.login.ProfileScreen
 import com.erns.alertauni.screen.post.PostCommentScreen
 import com.erns.alertauni.screen.post.PostScreen
+import com.erns.alertauni.screen.post.PostViewModel
+import com.erns.alertauni.screen.post.borradores.BorradoresScreen
+import com.erns.alertauni.screen.post.nuevo.NuevoAnuncioScreen
+import com.erns.alertauni.screen.post.nuevo.NuevoAnuncioViewModel
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import androidx.hilt.navigation.compose.hiltViewModel
 
 
 @Composable
@@ -70,12 +101,17 @@ fun MainAppNavigation(navController: NavHostController = rememberNavController()
     }
 }
 
+/** Resultado del formulario hacia el muro (SavedStateHandle de la entrada del muro). */
+private const val RESULTADO_CLIENT_UUID = "enviado_client_uuid"
+private const val RESULTADO_MENSAJE = "enviado_mensaje"
+
 @Composable
 fun MainMenuScreen(userType: String) {
     val items = mutableListOf<RouteMainMenu>()
     val fabAction = remember { mutableStateOf<() -> Unit>({}) }
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val currentBackStackEntry = navController.currentBackStackEntryAsState()
     val currentDestination = currentBackStackEntry.value?.destination?.route
 
@@ -97,12 +133,45 @@ fun MainMenuScreen(userType: String) {
         )
     }
 
+    // Pestañas principales: con poca altura (teléfono en horizontal) la navegación pasa a un
+    // riel lateral para no robar 80 dp de alto a la lista (incidencia PT-01). En vertical, barra inferior.
+    val enPestana = items.any { it.route == currentDestination }
+    val usarRiel = enPestana && esAlturaCompacta()
+    val irAPestana: (RouteMainMenu) -> Unit = { screen ->
+        navController.navigate(screen.route) {
+            popUpTo(navController.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    // Texto e íconos claros sobre la cabecera azul.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+        }
+    }
+
     Scaffold(
+        // Las cabeceras gestionan la barra de estado; la NavigationBar, la de navegación.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (currentDestination == RouteScreen.Posts.route ||
-                currentDestination == RouteMainMenu.Courses.route
-            ) {
+            if (currentDestination == RouteScreen.Posts.route && userType == "PROFESSOR") {
+                // FAB extendido con etiqueta: la acción es explícita (antes era un "+" circular).
+                ExtendedFloatingActionButton(
+                    onClick = fabAction.value,
+                    // Sin barra inferior (riel), el FAB debe quedar por encima de la barra de gestos.
+                    modifier = if (usarRiel) Modifier.navigationBarsPadding() else Modifier,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Nuevo anuncio") },
+                    containerColor = MyPrimaryColor,
+                    contentColor = MyPrimaryForegroundColor,
+                    shape = RoundedCornerShape(16.dp)
+                )
+            } else if (currentDestination == RouteMainMenu.Courses.route) {
                 FloatingActionButton(
                     shape = CircleShape,
                     onClick = fabAction.value
@@ -115,19 +184,13 @@ fun MainMenuScreen(userType: String) {
             }
         },
         bottomBar = {
-            NavigationBar {
-                val currentDestination =
-                    navController.currentBackStackEntryAsState().value?.destination
+            // La barra inferior solo se ve en las pestañas principales; el formulario y
+            // los comentarios son pantallas de detalle con flecha atrás (como en Figma).
+            if (enPestana && !usarRiel) NavigationBar {
                 items.forEach { screen ->
                     NavigationBarItem(
-                        selected = currentDestination?.route == screen.route,
-                        onClick = {
-                            navController.navigate(screen.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        selected = currentDestination == screen.route,
+                        onClick = { irAPestana(screen) },
                         icon = { Icon(screen.icon, contentDescription = screen.label) },
                         label = { Text(screen.label) }
                     )
@@ -135,45 +198,120 @@ fun MainMenuScreen(userType: String) {
             }
         }
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = RouteMainMenu.Posts.route,
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable(RouteMainMenu.Posts.route) {
-                PostScreen(
-                    onClickComment = { postId ->
-                        navController.navigate(RouteScreen.Comment.route + "/$postId")
-                    },
-                    snackbarHostState = snackbarHostState,
-                    onFabActionReady = { fabAction.value = it }
-                )
-            }
-            composable(
-                route = RouteScreen.Comment.route + "/{postId}",
-                arguments = listOf(
-                    navArgument("postId") {
-                        type = NavType.StringType
+        Row(Modifier.padding(innerPadding)) {
+            if (usarRiel) {
+                NavigationRail(containerColor = NavigationBarDefaults.containerColor) {
+                    Spacer(Modifier.weight(1f))
+                    items.forEach { screen ->
+                        NavigationRailItem(
+                            selected = currentDestination == screen.route,
+                            onClick = { irAPestana(screen) },
+                            icon = { Icon(screen.icon, contentDescription = screen.label) },
+                            label = { Text(screen.label) }
+                        )
                     }
-                )
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            NavHost(
+                navController = navController,
+                startDestination = RouteMainMenu.Posts.route,
+                // Con el riel no hay barra inferior que reserve la zona de gestos del sistema.
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (usarRiel) Modifier.windowInsetsPadding(
+                            WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)
+                        ) else Modifier
+                    )
             ) {
-                PostCommentScreen()
-            }
+                composable(RouteMainMenu.Posts.route) { entry ->
+                    val postViewModel: PostViewModel = hiltViewModel()
+                    // Resultado del formulario: resalta el anuncio enviado y confirma.
+                    val enviado by entry.savedStateHandle
+                        .getStateFlow<String?>(RESULTADO_CLIENT_UUID, null).collectAsStateWithLifecycle()
+                    // LaunchedEffect(key = enviado): se ejecuta cuando llega un resultado nuevo;
+                    // luego se limpia para que una rotación no lo repita.
+                    LaunchedEffect(enviado) {
+                        enviado?.let { uuid ->
+                            postViewModel.onEnviado(uuid, entry.savedStateHandle[RESULTADO_MENSAJE] ?: "Anuncio enviado")
+                            entry.savedStateHandle[RESULTADO_CLIENT_UUID] = null
+                        }
+                    }
+                    PostScreen(
+                        onClickComment = { postId ->
+                            navController.navigate(RouteScreen.Comment.route + "/$postId")
+                        },
+                        snackbarHostState = snackbarHostState,
+                        onFabActionReady = { fabAction.value = it },
+                        onNuevoAnuncio = { navController.navigate(RouteScreen.NuevoAnuncio.crear()) },
+                        onBorradores = { navController.navigate(RouteScreen.Borradores.route) },
+                        viewModel = postViewModel
+                    )
+                }
+                composable(
+                    route = RouteScreen.NuevoAnuncio.route + RouteScreen.NuevoAnuncio.ARGS,
+                    arguments = listOf(
+                        navArgument(NuevoAnuncioViewModel.ARG_CURSO) { type = NavType.StringType; defaultValue = "" },
+                        navArgument(NuevoAnuncioViewModel.ARG_ESTUDIANTE) { type = NavType.StringType; defaultValue = "" },
+                        navArgument(NuevoAnuncioViewModel.ARG_BORRADOR) { type = NavType.StringType; defaultValue = "" }
+                    )
+                ) {
+                    NuevoAnuncioScreen(
+                        onCerrar = { navController.popBackStack() },
+                        onSalir = { mensaje ->
+                            navController.popBackStack()
+                            if (mensaje != null) scope.launch { snackbarHostState.showSnackbar(mensaje) }
+                        },
+                        onEnviado = { uuid, mensaje ->
+                            // El resultado vuelve al muro aunque se haya abierto desde Contactos o Borradores.
+                            navController.getBackStackEntry(RouteMainMenu.Posts.route).savedStateHandle.apply {
+                                set(RESULTADO_MENSAJE, mensaje)
+                                set(RESULTADO_CLIENT_UUID, uuid)
+                            }
+                            navController.navigate(RouteMainMenu.Posts.route) {
+                                popUpTo(RouteMainMenu.Posts.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+                composable(RouteScreen.Borradores.route) {
+                    BorradoresScreen(
+                        onVolver = { navController.popBackStack() },
+                        onContinuar = { id -> navController.navigate(RouteScreen.NuevoAnuncio.crear(borradorId = id)) }
+                    )
+                }
+                composable(
+                    route = RouteScreen.Comment.route + "/{postId}",
+                    arguments = listOf(
+                        navArgument("postId") {
+                            type = NavType.StringType
+                        }
+                    )
+                ) {
+                    PostCommentScreen()
+                }
 
-            composable(RouteMainMenu.Courses.route) {
-                StudentCourseScreen(
-                    snackbarHostState = snackbarHostState,
-                    onFabActionReady = { fabAction.value = it }
-                )
-            }
+                composable(RouteMainMenu.Courses.route) {
+                    StudentCourseScreen(
+                        snackbarHostState = snackbarHostState,
+                        onFabActionReady = { fabAction.value = it }
+                    )
+                }
 
-            composable(RouteMainMenu.TeacherContacts.route) {
-                TeacherContactScreen()
-            }
-            composable(RouteMainMenu.StudentContacts.route) {
-                StudentContactScreen()
-            }
+                composable(RouteMainMenu.TeacherContacts.route) {
+                    TeacherContactScreen(
+                        onNuevoPrivado = { cursoId, estudianteId ->
+                            navController.navigate(RouteScreen.NuevoAnuncio.crear(cursoId, estudianteId))
+                        }
+                    )
+                }
+                composable(RouteMainMenu.StudentContacts.route) {
+                    StudentContactScreen()
+                }
 
+            }
         }
     }
 }
