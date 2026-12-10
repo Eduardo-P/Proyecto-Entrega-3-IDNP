@@ -6,7 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.erns.alertauni.data.model.NotificacionEntity
 
-@Database(entities = [NotificacionEntity::class], version = 2)
+@Database(entities = [NotificacionEntity::class], version = 2, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun notificacionDao(): NotificacionDao
 

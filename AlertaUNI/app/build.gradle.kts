@@ -62,6 +62,8 @@ android {
         getByName("main") {
             java.srcDirs("src/main/java", "src/main/kotlin")
         }
+        // Los JSON de esquema de Room sirven a MigrationTestHelper
+        getByName("androidTest").assets.srcDirs("$projectDir/schemas")
     }
 }
 
@@ -104,6 +106,11 @@ dependencies {
     kapt(libs.androidx.room.compiler)
     implementation(libs.androidx.runtime.livedata)
 
+    // Envío de anuncios pendientes en segundo plano (sobrevive al cierre de la app)
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+    implementation("androidx.hilt:hilt-work:1.2.0")
+    kapt("androidx.hilt:hilt-compiler:1.2.0")
+
     // Google Sign-In and Credentials
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("com.google.android.gms:play-services-base:18.5.0")
@@ -122,6 +129,10 @@ dependencies {
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation("androidx.room:room-testing:2.7.0-alpha11")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
@@ -131,6 +142,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
 
     implementation("com.google.zxing:core:3.5.2")
+}
+
+// Room exporta el esquema de cada versión (app/schemas/) para probar las migraciones.
+kapt {
+    arguments {
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
 }
 
 configurations.all {
