@@ -49,3 +49,12 @@ verify_jwt = false
 
 [functions.service-device-token]
 verify_jwt = false
+
+[functions.service-course-list]
+verify_jwt = false
+
+[functions.service-course-create]
+verify_jwt = false
+
+[functions.service-course-code]
+verify_jwt = false
