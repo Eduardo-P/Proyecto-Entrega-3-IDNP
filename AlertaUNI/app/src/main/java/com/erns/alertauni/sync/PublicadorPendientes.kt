@@ -65,7 +65,7 @@ class PublicadorPendientes @Inject constructor(
                     priority = p.priority,
                     allowComments = p.allowComments,
                     isPrivate = p.isPrivate,
-                    receiverPrivate = p.receiverId
+                    receivers = if (p.isPrivate) p.receiverIds else emptyList()
                 )
             )
             // El anuncio real entra al muro y el pendiente pasa a ENVIADO (una transacción).

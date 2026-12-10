@@ -37,14 +37,14 @@ class DaosTest {
         cuenta = cuenta, postId = id, courseCatalogId = "IDNP26A", courseCode = "IDNP",
         courseName = "Introducción", authorId = "uid-docente", authorName = "Docente",
         title = titulo, content = "Contenido", allowComments = true, countComments = 0,
-        isPrivate = false, receiverId = null, receiverName = null, priority = 2,
+        isPrivate = false, priority = 2,
         archivedAt = null, createdAtMillis = creado, published = "hoy", clientUuid = null
     )
 
     private fun pendiente(cuenta: String, uuid: String) = PendingPostEntity(
         clientUuid = uuid, cuenta = cuenta, courseCatalogId = "IDNP26A", courseCode = "IDNP",
         courseName = "Introducción", title = "Pendiente", content = "Texto", priority = 1,
-        allowComments = true, isPrivate = false, receiverId = null, receiverName = null,
+        allowComments = true, isPrivate = false,
         creadoEn = 1L, actualizadoEn = 1L
     )
 
@@ -81,7 +81,7 @@ class DaosTest {
         val id = dao.insertar(
             DraftEntity(
                 cuenta = docente, privado = false, cursoId = "IDNP26A", cursoCodigo = "IDNP",
-                estudianteId = null, estudianteNombre = null, prioridad = 2, titulo = "T",
+                prioridad = 2, titulo = "T",
                 contenido = "C", permitirComentarios = true, creadoEn = 1, editadoEn = 1
             )
         )

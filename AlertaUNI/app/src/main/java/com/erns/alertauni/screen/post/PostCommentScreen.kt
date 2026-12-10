@@ -1,5 +1,6 @@
 package com.erns.alertauni.screen.post
 
+import com.erns.alertauni.domain.muro.Destinatarios
 import androidx.compose.foundation.clickable
 
 import androidx.compose.ui.text.style.TextOverflow
@@ -148,7 +149,12 @@ fun PostCommentScreen(
                     Text(post.title, style = AuText.Title, color = MyForegroundColor)
                     if (post.isPrivate) {
                         Text(
-                            if (ui.esDocente) "Para: ${post.receiverName ?: "estudiante"}" else "Solo para ti",
+                            // Aquí sí se listan todos: comparten este hilo de comentarios.
+                            if (ui.esDocente || post.receiverNames.size > 1) {
+                                "Para: ${Destinatarios.texto(post.receiverNames, max = 10)}"
+                            } else {
+                                "Solo para ti"
+                            },
                             style = AuText.Label, color = MyPrivateFg
                         )
                     }

@@ -1,5 +1,6 @@
 package com.erns.alertauni.screen.post.borradores
 
+import com.erns.alertauni.domain.muro.Destinatarios
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -181,7 +182,7 @@ private fun BorradorCard(b: BorradorUi, onContinuar: () -> Unit, onEliminar: () 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Person, null, tint = MyPrivateFg, modifier = Modifier.size(14.dp))
                 Text(
-                    "Para: ${d.estudianteNombre ?: "sin elegir"}",
+                    "Para: ${Destinatarios.texto(d.estudianteNombres, sinNombre = "sin elegir")}",
                     style = AuText.Label, color = MyPrivateFg, modifier = Modifier.padding(start = 4.dp)
                 )
             }

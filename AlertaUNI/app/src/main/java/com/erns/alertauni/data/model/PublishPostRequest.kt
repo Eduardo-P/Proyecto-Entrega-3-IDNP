@@ -13,7 +13,8 @@ data class PublishPostRequest(
     @SerialName("priority") val priority: Int,
     @SerialName("allow_comments") val allowComments: Boolean,
     @SerialName("is_private") val isPrivate: Boolean,
-    @SerialName("receiver_private") val receiverPrivate: String?
+    /** Estudiantes de un anuncio privado (uno o varios); vacío si es público. */
+    @SerialName("receivers") val receivers: List<String> = emptyList()
 )
 
 /** Respuesta de service-post-add: `duplicate = true` si ya existía (reintento). */

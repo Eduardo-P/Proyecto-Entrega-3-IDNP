@@ -15,6 +15,7 @@ import com.erns.alertauni.data.repository.ContactRepository
 import com.erns.alertauni.data.repository.DraftRepository
 import com.erns.alertauni.data.repository.NuevoAnuncio
 import com.erns.alertauni.data.repository.PostRepository
+import com.erns.alertauni.domain.muro.Destinatarios
 import com.erns.alertauni.domain.muro.FechaAmigable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
@@ -48,7 +49,8 @@ const val DEBOUNCE_BORRADOR_MS = 1_200L
 data class DatosAnuncio(
     val privado: Boolean = false,
     val cursoId: String? = null,
-    val estudianteId: String? = null,
+    /** Estudiantes elegidos para un privado (uno o varios), en el orden en que se eligieron. */
+    val estudianteIds: List<String> = emptyList(),
     val prioridad: Int = Prioridad.MEDIA,
     val titulo: String = "",
     val contenido: String = "",
@@ -87,7 +89,8 @@ data class FormUiState(
     val ofertaBorrador: OfertaBorrador? = null
 ) {
     val curso: CatalogCourseEntity? get() = cursos.firstOrNull { it.id == datos.cursoId }
-    val estudiante: StudentEntity? get() = estudiantes.firstOrNull { it.student_id == datos.estudianteId }
+    /** Elegidos que siguen matriculados en el curso (en el orden de la lista del curso). */
+    val seleccionados: List<StudentEntity> get() = datos.estudianteIds.toSet().let { ids -> estudiantes.filter { it.student_id in ids } }
     fun error(campo: Campo): String? = if (intentoEnviar) errores[campo] else null
 }
 
@@ -107,6 +110,9 @@ sealed interface FormEvento {
  *    la pantalla (atrás o app en segundo plano) se guarda en el acto. Nunca se publica solo.
  *  - **Enviar** no llama a la red: inserta el anuncio en `pending_post`, borra el borrador
  *    (en la misma transacción) y WorkManager lo publica cuando haya conexión.
+ *
+ * Un anuncio privado puede ir a uno o varios estudiantes del curso: todos lo ven, ven a
+ * quiénes va y comparten sus comentarios con el docente (decisión del equipo).
  *
  * Argumentos opcionales de navegación: cursoId y estudianteId (atajo desde Contactos)
  * y borradorId (continuar un borrador).
@@ -150,7 +156,7 @@ class NuevoAnuncioViewModel @Inject constructor(
                 cargarBorrador(borradorInicial)
             } else {
                 if (estudianteInicial != null) {
-                    actualizar { it.copy(privado = true, cursoId = cursoInicial, estudianteId = estudianteInicial) }
+                    actualizar { it.copy(privado = true, cursoId = cursoInicial, estudianteIds = listOf(estudianteInicial)) }
                 } else if (cursoInicial != null) {
                     actualizar { it.copy(cursoId = cursoInicial) }
                 } else {
@@ -190,14 +196,18 @@ class NuevoAnuncioViewModel @Inject constructor(
 
     fun onPrivado(privado: Boolean) = actualizar { it.copy(privado = privado) }
 
-    /** Al cambiar de curso se borra el estudiante elegido (pertenecía al curso anterior). */
+    /** Al cambiar de curso se borran los estudiantes elegidos (pertenecían al curso anterior). */
     fun onCurso(cursoId: String) {
         if (cursoId == _ui.value.datos.cursoId) return
-        actualizar { it.copy(cursoId = cursoId, estudianteId = null) }
+        actualizar { it.copy(cursoId = cursoId, estudianteIds = emptyList()) }
         cargarEstudiantes(cursoId)
     }
 
-    fun onEstudiante(estudianteId: String) = actualizar { it.copy(estudianteId = estudianteId) }
+    /** Selección confirmada en la hoja inferior (reemplaza la anterior). */
+    fun onEstudiantes(ids: List<String>) = actualizar { it.copy(estudianteIds = ids.distinct()) }
+
+    /** Quita a un estudiante desde el campo del formulario (sin reabrir la hoja). */
+    fun onQuitarEstudiante(id: String) = actualizar { it.copy(estudianteIds = it.estudianteIds - id) }
     fun onPrioridad(prioridad: Int) = actualizar { it.copy(prioridad = prioridad) }
     fun onTitulo(titulo: String) = actualizar { it.copy(titulo = titulo.take(120)) }
     fun onContenido(contenido: String) = actualizar { it.copy(contenido = contenido.take(MAX_CONTENIDO)) }
@@ -243,7 +253,7 @@ class NuevoAnuncioViewModel @Inject constructor(
         val datos = DatosAnuncio(
             privado = d.privado,
             cursoId = d.cursoId,
-            estudianteId = d.estudianteId,
+            estudianteIds = d.estudianteIds,
             prioridad = d.prioridad,
             titulo = d.titulo,
             contenido = d.contenido,
@@ -309,9 +319,11 @@ class NuevoAnuncioViewModel @Inject constructor(
                         privado = datos.privado,
                         cursoId = datos.cursoId,
                         cursoCodigo = s.cursos.firstOrNull { it.id == datos.cursoId }?.courseCode,
-                        estudianteId = datos.estudianteId,
-                        estudianteNombre = s.estudiantes.firstOrNull { it.student_id == datos.estudianteId }
-                            ?.let { nombreCompleto(it) },
+                        estudianteIds = datos.estudianteIds,
+                        // Nombres para la lista de borradores (se muestran sin volver a pedir el curso).
+                        estudianteNombres = datos.estudianteIds.mapNotNull { id ->
+                            s.estudiantes.firstOrNull { it.student_id == id }?.let { nombreCompleto(it) }
+                        },
                         prioridad = datos.prioridad,
                         titulo = datos.titulo,
                         contenido = datos.contenido,
@@ -390,7 +402,7 @@ class NuevoAnuncioViewModel @Inject constructor(
     private fun enviar() {
         val s = _ui.value
         val curso = s.curso ?: return
-        val estudiante = if (s.datos.privado) s.estudiante ?: return else null
+        val elegidos = if (s.datos.privado) s.seleccionados.takeIf { it.isNotEmpty() } ?: return else emptyList()
         _ui.update { it.copy(enviando = true) }
         viewModelScope.launch {
             val resultado = withContext(NonCancellable) {
@@ -407,8 +419,8 @@ class NuevoAnuncioViewModel @Inject constructor(
                                 priority = s.datos.prioridad,
                                 allowComments = s.datos.permitirComentarios,
                                 isPrivate = s.datos.privado,
-                                receiverId = estudiante?.student_id,
-                                receiverName = estudiante?.let { nombreCompleto(it) }
+                                receiverIds = elegidos.map { it.student_id },
+                                receiverNames = elegidos.map { nombreCompleto(it) }
                             ),
                             borradorId = s.borradorId
                         )
@@ -416,8 +428,11 @@ class NuevoAnuncioViewModel @Inject constructor(
                 }
             }
             resultado.onSuccess { clientUuid ->
-                val destino = if (estudiante != null) "solo para ${nombreCompleto(estudiante)}"
-                else "para ${alumnos(s.estudiantes.size)} de ${curso.courseCode}"
+                val destino = when (elegidos.size) {
+                    0 -> "para ${alumnos(s.estudiantes.size)} de ${curso.courseCode}"
+                    1 -> "solo para ${nombreCompleto(elegidos[0])}"
+                    else -> "solo para ${alumnos(elegidos.size)}"
+                }
                 _eventos.send(FormEvento.Enviado(clientUuid, "Enviando anuncio $destino"))
             }.onFailure {
                 Log.w(TAG, "No se pudo encolar el anuncio: ${it.message}")
@@ -448,14 +463,17 @@ class NuevoAnuncioViewModel @Inject constructor(
 
     private fun validar(s: FormUiState): Map<Campo, String> = buildMap {
         if (s.datos.cursoId == null) put(Campo.CURSO, "Elige el curso")
-        if (s.datos.privado && s.datos.estudianteId == null) put(Campo.ESTUDIANTE, "Selecciona el estudiante que recibirá el anuncio")
+        // Con la lista ya cargada solo cuentan los elegidos que siguen matriculados (un borrador
+        // antiguo puede traer a alguien que ya no está en el curso).
+        val sinElegidos = s.datos.estudianteIds.isEmpty() || (!s.cargandoEstudiantes && s.seleccionados.isEmpty())
+        if (s.datos.privado && sinElegidos) put(Campo.ESTUDIANTE, "Elige al menos un estudiante que recibirá el anuncio")
         if (s.datos.titulo.isBlank()) put(Campo.TITULO, "El título es obligatorio")
         if (s.datos.contenido.isBlank()) put(Campo.CONTENIDO, "Escribe el contenido del anuncio")
     }
 
     private fun resumen(s: FormUiState, errores: Map<Campo, String>): ResumenDestinatario {
         val curso = s.curso
-        val estudiante = s.estudiante
+        val elegidos = s.seleccionados
         if (s.intentoEnviar && errores.isNotEmpty()) {
             val falta = if (Campo.CURSO in errores || Campo.ESTUDIANTE in errores) "Falta elegir el destinatario" else "Faltan datos del anuncio"
             val n = errores.size
@@ -469,14 +487,20 @@ class NuevoAnuncioViewModel @Inject constructor(
             curso == null -> ResumenDestinatario(
                 "Elige un curso", "Así verás quién recibirá el anuncio.", ResumenDestinatario.Tono.NEUTRO
             )
-            s.datos.privado && estudiante != null -> ResumenDestinatario(
-                "Lo recibirá solo: ${nombreCompleto(estudiante)}",
+            s.datos.privado && elegidos.size == 1 -> ResumenDestinatario(
+                "Lo recibirá solo: ${nombreCompleto(elegidos[0])}",
                 "Ningún otro estudiante del curso lo verá.",
                 ResumenDestinatario.Tono.PRIVADO
             )
+            s.datos.privado && elegidos.isNotEmpty() -> ResumenDestinatario(
+                "Lo recibirán ${alumnos(elegidos.size)}: ${Destinatarios.texto(elegidos.map { nombreCorto(it) })}",
+                if (elegidos.size == s.estudiantes.size) "Elegiste a todo el curso: también podrías publicarlo como público."
+                else "Solo ellos verán el anuncio y compartirán los comentarios contigo.",
+                ResumenDestinatario.Tono.PRIVADO
+            )
             s.datos.privado -> ResumenDestinatario(
-                "Elige el estudiante",
-                "Un anuncio privado lo recibe un solo estudiante de ${curso.courseCode}.",
+                "Elige a los estudiantes",
+                "Un anuncio privado lo reciben solo los estudiantes de ${curso.courseCode} que elijas (uno o varios).",
                 ResumenDestinatario.Tono.PRIVADO
             )
             else -> ResumenDestinatario(
@@ -489,9 +513,10 @@ class NuevoAnuncioViewModel @Inject constructor(
     }
 
     private fun textoBoton(s: FormUiState): String {
-        val estudiante = s.estudiante
+        val elegidos = s.seleccionados
         return when {
-            s.datos.privado && estudiante != null -> "Enviar a ${nombreCorto(estudiante)}"
+            s.datos.privado && elegidos.size == 1 -> "Enviar a ${nombreCorto(elegidos[0])}"
+            s.datos.privado && elegidos.size > 1 -> "Enviar a ${alumnos(elegidos.size)}"
             s.datos.privado -> "Enviar anuncio privado"
             s.curso != null && !s.cargandoEstudiantes && s.estudiantes.isNotEmpty() -> "Publicar para ${alumnos(s.estudiantes.size)}"
             else -> "Publicar"

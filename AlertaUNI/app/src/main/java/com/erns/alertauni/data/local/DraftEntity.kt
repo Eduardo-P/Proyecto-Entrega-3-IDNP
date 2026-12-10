@@ -24,8 +24,9 @@ data class DraftEntity(
     val privado: Boolean,
     val cursoId: String?,
     val cursoCodigo: String?,
-    val estudianteId: String?,
-    val estudianteNombre: String?,
+    /** Estudiantes elegidos (anuncio privado para uno o varios). */
+    val estudianteIds: List<String> = emptyList(),
+    val estudianteNombres: List<String> = emptyList(),
     val prioridad: Int,
     val titulo: String,
     val contenido: String,

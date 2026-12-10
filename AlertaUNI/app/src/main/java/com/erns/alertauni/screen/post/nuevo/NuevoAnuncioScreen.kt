@@ -1,5 +1,7 @@
 package com.erns.alertauni.screen.post.nuevo
 
+import com.erns.alertauni.domain.muro.Destinatarios
+
 import com.erns.alertauni.screen.common.Espacio
 import com.erns.alertauni.screen.common.Etiqueta
 import com.erns.alertauni.screen.common.coloresCampo
@@ -21,6 +23,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
@@ -210,8 +216,8 @@ fun NuevoAnuncioScreen(
             AnimatedVisibility(visible = ui.datos.privado) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Espacio()
-                    Etiqueta("Estudiante", error = ui.error(Campo.ESTUDIANTE) != null)
-                    CampoEstudiante(ui, onClick = { selectorAbierto = true })
+                    Etiqueta("Estudiantes", error = ui.error(Campo.ESTUDIANTE) != null)
+                    CampoEstudiante(ui, onClick = { selectorAbierto = true }, onQuitar = viewModel::onQuitarEstudiante)
                 }
             }
 
@@ -264,7 +270,11 @@ fun NuevoAnuncioScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Permitir comentarios", style = AuText.LabelLarge, color = MyForegroundColor)
                     Text(
-                        if (ui.datos.privado) "El estudiante podrá responder" else "Los estudiantes podrán responder",
+                        when {
+                            !ui.datos.privado -> "Los estudiantes podrán responder"
+                            ui.seleccionados.size > 1 -> "Los estudiantes elegidos podrán responder y leerse entre ellos"
+                            else -> "El estudiante podrá responder"
+                        },
                         style = AuText.Caption, color = MyMutedForegroundColor
                     )
                 }
@@ -282,8 +292,8 @@ fun NuevoAnuncioScreen(
             curso = ui.curso,
             estudiantes = ui.estudiantes,
             cargando = ui.cargandoEstudiantes,
-            seleccionadoId = ui.datos.estudianteId,
-            onElegir = { viewModel.onEstudiante(it); selectorAbierto = false },
+            seleccionadosIds = ui.datos.estudianteIds,
+            onElegir = { viewModel.onEstudiantes(it); selectorAbierto = false },
             onCerrar = { selectorAbierto = false }
         )
     }
@@ -431,10 +441,15 @@ private fun SelectorCurso(ui: FormUiState, onCurso: (String) -> Unit) {
     }
 }
 
+/**
+ * Campo «Estudiantes» del privado: abre la hoja de selección. Con varios elegidos los
+ * muestra como chips que se pueden quitar uno por uno sin reabrir la hoja.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CampoEstudiante(ui: FormUiState, onClick: () -> Unit) {
+private fun CampoEstudiante(ui: FormUiState, onClick: () -> Unit, onQuitar: (String) -> Unit) {
     val error = ui.error(Campo.ESTUDIANTE)
-    val estudiante = ui.estudiante
+    val elegidos = ui.seleccionados
     Column {
         Row(
             Modifier
@@ -446,28 +461,74 @@ private fun CampoEstudiante(ui: FormUiState, onClick: () -> Unit) {
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (estudiante != null) {
-                Iniciales("${estudiante.firstname} ${estudiante.surname}", seleccionado = true)
-                Text(
-                    "${estudiante.firstname} ${estudiante.surname} · ${estudiante.codigo}",
-                    style = AuText.Input, color = MyForegroundColor,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 10.dp)
-                )
-            } else {
-                Icon(Icons.Filled.Person, null, tint = MyMutedForegroundColor)
-                Text(
-                    if (ui.curso == null) "Primero elige el curso" else "Selecciona un estudiante",
-                    style = AuText.Input, color = MyMutedForegroundColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 10.dp)
-                )
+            when (elegidos.size) {
+                0 -> {
+                    Icon(Icons.Filled.Person, null, tint = MyMutedForegroundColor)
+                    Text(
+                        if (ui.curso == null) "Primero elige el curso" else "Selecciona uno o varios estudiantes",
+                        style = AuText.Input, color = MyMutedForegroundColor,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp)
+                    )
+                }
+                1 -> {
+                    val e = elegidos[0]
+                    Iniciales("${e.firstname} ${e.surname}", seleccionado = true)
+                    Text(
+                        "${e.firstname} ${e.surname} · ${e.codigo}",
+                        style = AuText.Input, color = MyForegroundColor,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp)
+                    )
+                }
+                else -> {
+                    // Hasta tres avatares superpuestos: se ve de un vistazo que son varios.
+                    Box(Modifier.size(width = (32 + 18 * (minOf(elegidos.size, 3) - 1)).dp, height = 32.dp)) {
+                        elegidos.take(3).forEachIndexed { i, e ->
+                            Box(Modifier.offset(x = (18 * i).dp)) { Iniciales("${e.firstname} ${e.surname}", seleccionado = true) }
+                        }
+                    }
+                    Text(
+                        "${NuevoAnuncioViewModel.alumnos(elegidos.size)} elegidos",
+                        style = AuText.Input, color = MyForegroundColor,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp)
+                    )
+                }
             }
             if (error != null) Icon(Icons.Filled.Error, null, tint = MyPrioHigh)
             Icon(Icons.Filled.ArrowDropDown, null, tint = MyMutedForegroundColor)
+        }
+        if (elegidos.size > 1) {
+            FlowRow(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                elegidos.forEach { e ->
+                    Row(
+                        Modifier
+                            .background(MyPrivateBg, RoundedCornerShape(16.dp))
+                            .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(NuevoAnuncioViewModel.nombreCorto(e), style = AuText.Label, color = MyPrivateFg)
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clickable { onQuitar(e.student_id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Quitar a ${e.firstname}", tint = MyPrivateFg, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
         }
         Text(
             error ?: ui.curso?.let { "Solo estudiantes matriculados en ${it.courseCode}" } ?: "",
@@ -582,7 +643,8 @@ fun Iniciales(nombre: String, seleccionado: Boolean, tam: androidx.compose.ui.un
 /** Confirmación SOLO para privados (mq16): repite destinatario, curso, título y prioridad. */
 @Composable
 private fun ConfirmarPrivadoDialog(ui: FormUiState, onConfirmar: () -> Unit, onRevisar: () -> Unit) {
-    val e = ui.estudiante ?: return
+    val elegidos = ui.seleccionados.takeIf { it.isNotEmpty() } ?: return
+    val varios = elegidos.size > 1
     val prioridad = coloresPrioridad(ui.datos.prioridad)
     AlertDialog(
         onDismissRequest = onRevisar,
@@ -605,20 +667,28 @@ private fun ConfirmarPrivadoDialog(ui: FormUiState, onConfirmar: () -> Unit, onR
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FilaDato("Para", NuevoAnuncioViewModel.nombreCompleto(e))
+                    FilaDato(
+                        "Para",
+                        if (varios) "${NuevoAnuncioViewModel.alumnos(elegidos.size)}: " +
+                            Destinatarios.texto(elegidos.map { NuevoAnuncioViewModel.nombreCorto(it) }, max = 3)
+                        else NuevoAnuncioViewModel.nombreCompleto(elegidos[0]),
+                        // Destinatarios: lo más importante de confirmar, que no se corte.
+                        maxLineas = 4
+                    )
                     FilaDato("Curso", ui.curso?.courseCode ?: "")
                     FilaDato("Título", ui.datos.titulo.trim())
                     FilaDato("Prioridad", Prioridad.etiqueta(ui.datos.prioridad), prioridad.texto)
                 }
                 Text(
-                    "Solo este estudiante podrá verlo y responderlo. Ningún otro estudiante del curso lo recibirá.",
+                    if (varios) "Solo estos estudiantes podrán verlo. Verán a quiénes se envió y compartirán los comentarios. Ningún otro estudiante del curso lo recibirá."
+                    else "Solo este estudiante podrá verlo y responderlo. Ningún otro estudiante del curso lo recibirá.",
                     style = AuText.Body, color = MyMutedForegroundColor
                 )
             }
         },
         confirmButton = {
             Button(onClick = onConfirmar, colors = ButtonDefaults.buttonColors(containerColor = MyPrimaryColor)) {
-                Text("Enviar a ${e.firstname}")
+                Text(if (varios) "Enviar a ${elegidos.size}" else "Enviar a ${elegidos[0].firstname}")
             }
         },
         dismissButton = { TextButton(onClick = onRevisar) { Text("Revisar", color = MyPrimaryColor) } }
@@ -626,9 +696,9 @@ private fun ConfirmarPrivadoDialog(ui: FormUiState, onConfirmar: () -> Unit, onR
 }
 
 @Composable
-private fun FilaDato(etiqueta: String, valor: String, color: Color = MyForegroundColor) {
+private fun FilaDato(etiqueta: String, valor: String, color: Color = MyForegroundColor, maxLineas: Int = 2) {
     Row {
         Text(etiqueta, style = AuText.Caption, color = MyMutedForegroundColor, modifier = Modifier.size(width = 72.dp, height = 20.dp))
-        Text(valor, style = AuText.LabelLarge, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(valor, style = AuText.LabelLarge, color = color, maxLines = maxLineas, overflow = TextOverflow.Ellipsis)
     }
 }

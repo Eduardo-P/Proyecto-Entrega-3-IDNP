@@ -20,8 +20,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.StudentEntity
+import com.erns.alertauni.domain.muro.Destinatarios
 import com.erns.alertauni.domain.muro.TextoBusqueda
 import com.erns.alertauni.screen.post.components.CampoBusqueda
 import com.erns.alertauni.ui.theme.AuText
@@ -49,9 +51,13 @@ import com.erns.alertauni.ui.theme.MySecondaryColor
 import com.erns.alertauni.ui.theme.MySurfaceColor
 
 /**
- * Hoja inferior «Elegir estudiante» (mq15). Solo lista a los matriculados del curso elegido
+ * Hoja inferior «Elegir estudiantes» (mq15). Solo lista a los matriculados del curso elegido
  * (service-course-student) y permite buscar por nombre o código: evita escribir nombres a mano
  * y escala a cursos de cientos de estudiantes (LazyColumn).
+ *
+ * Selección múltiple con casillas: un anuncio privado puede ir a uno o varios estudiantes.
+ * La selección se confirma con el botón (cerrar la hoja la descarta), así un toque accidental
+ * nunca cambia los destinatarios. «Seleccionar todos» actúa sobre la lista filtrada.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,17 +65,22 @@ fun SelectorEstudianteSheet(
     curso: CatalogCourseEntity?,
     estudiantes: List<StudentEntity>,
     cargando: Boolean,
-    seleccionadoId: String?,
-    onElegir: (String) -> Unit,
+    seleccionadosIds: List<String>,
+    onElegir: (List<String>) -> Unit,
     onCerrar: () -> Unit
 ) {
     val estado = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var consulta by rememberSaveable { mutableStateOf("") }
-    var elegido by rememberSaveable { mutableStateOf(seleccionadoId) }
+    var elegidos by rememberSaveable { mutableStateOf(seleccionadosIds.toList()) }
     val visibles = remember(estudiantes, consulta) {
         estudiantes.filter { TextoBusqueda.contiene("${it.surname} ${it.firstname} ${it.codigo}", consulta) }
     }
-    val actual = estudiantes.firstOrNull { it.student_id == elegido }
+    // Solo cuentan los que están en la lista del curso (en su orden alfabético).
+    val actuales = estudiantes.filter { it.student_id in elegidos }
+    val todosVisiblesElegidos = visibles.isNotEmpty() && visibles.all { it.student_id in elegidos }
+    fun alternar(id: String) {
+        elegidos = if (id in elegidos) elegidos - id else elegidos + id
+    }
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -83,13 +94,31 @@ fun SelectorEstudianteSheet(
                 .imePadding()
         ) {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                Text("Elegir estudiante", style = AuText.Headline, color = MyForegroundColor)
+                Text("Elegir estudiantes", style = AuText.Headline, color = MyForegroundColor)
                 Text(
-                    "${curso?.courseCode ?: ""} · ${estudiantes.size} estudiantes matriculados",
+                    "${curso?.courseCode ?: ""} · ${estudiantes.size} matriculados · " +
+                        if (actuales.isEmpty()) "elige uno o varios" else "${Destinatarios.estudiantes(actuales.size)} elegidos",
                     style = AuText.Caption, color = MyMutedForegroundColor
                 )
-                Box(Modifier.padding(vertical = 12.dp)) {
+                Box(Modifier.padding(top = 12.dp)) {
                     CampoBusqueda(consulta, { consulta = it }, placeholder = "Buscar por nombre o código", fondo = MySecondaryColor)
+                }
+                if (!cargando && visibles.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (consulta.isBlank()) "Todo el curso" else "${visibles.size} coinciden",
+                            style = AuText.Caption, color = MyMutedForegroundColor, modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            val ids = visibles.map { it.student_id }
+                            elegidos = if (todosVisiblesElegidos) elegidos - ids.toSet() else (elegidos + ids).distinct()
+                        }) {
+                            Text(
+                                if (todosVisiblesElegidos) "Quitar todos" else "Seleccionar todos (${visibles.size})",
+                                style = AuText.LabelLarge, color = MyPrivateFg
+                            )
+                        }
+                    }
                 }
             }
 
@@ -105,13 +134,13 @@ fun SelectorEstudianteSheet(
                 }
                 else -> LazyColumn(Modifier.weight(1f)) {
                     items(visibles, key = { it.student_id }) { e ->
-                        val activo = e.student_id == elegido
+                        val activo = e.student_id in elegidos
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                                 .background(if (activo) MyPrivateBg else MySurfaceColor, RoundedCornerShape(12.dp))
-                                .clickable { elegido = e.student_id }
+                                .clickable { alternar(e.student_id) }
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -126,10 +155,10 @@ fun SelectorEstudianteSheet(
                                 )
                                 Text("Cód. ${e.codigo}", style = AuText.Caption, color = MyMutedForegroundColor)
                             }
-                            RadioButton(
-                                selected = activo,
-                                onClick = { elegido = e.student_id },
-                                colors = RadioButtonDefaults.colors(selectedColor = MyPrivateFg)
+                            Checkbox(
+                                checked = activo,
+                                onCheckedChange = { alternar(e.student_id) },
+                                colors = CheckboxDefaults.colors(checkedColor = MyPrivateFg)
                             )
                         }
                     }
@@ -144,8 +173,8 @@ fun SelectorEstudianteSheet(
                     .padding(16.dp)
             ) {
                 Button(
-                    onClick = { elegido?.let(onElegir) },
-                    enabled = actual != null,
+                    onClick = { onElegir(actuales.map { it.student_id }) },
+                    enabled = actuales.isNotEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp),
@@ -153,7 +182,11 @@ fun SelectorEstudianteSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = MyPrimaryColor)
                 ) {
                     Text(
-                        actual?.let { "Elegir a ${it.firstname} ${it.surname}" } ?: "Elige un estudiante de la lista",
+                        when (actuales.size) {
+                            0 -> "Elige uno o varios estudiantes"
+                            1 -> "Elegir a ${actuales[0].firstname} ${actuales[0].surname}"
+                            else -> "Elegir ${Destinatarios.estudiantes(actuales.size)}"
+                        },
                         style = AuText.LabelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }

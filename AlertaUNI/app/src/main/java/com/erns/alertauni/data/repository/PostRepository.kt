@@ -16,8 +16,9 @@ data class NuevoAnuncio(
     val priority: Int = 2,
     val allowComments: Boolean = true,
     val isPrivate: Boolean = false,
-    val receiverId: String? = null,
-    val receiverName: String? = null
+    /** Estudiantes elegidos para un privado (uno o varios). */
+    val receiverIds: List<String> = emptyList(),
+    val receiverNames: List<String> = emptyList()
 )
 
 interface PostRepository {

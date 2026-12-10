@@ -35,8 +35,9 @@ data class MuroPostEntity(
     val allowComments: Boolean,
     val countComments: Int,
     val isPrivate: Boolean,
-    val receiverId: String?,
-    val receiverName: String?,
+    /** Estudiantes destinatarios de un privado (uno o varios); vacío si es público. */
+    val receiverIds: List<String> = emptyList(),
+    val receiverNames: List<String> = emptyList(),
     /** 1 alta, 2 media, 3 baja. */
     val priority: Int,
     /** ISO-8601; null = activo. */

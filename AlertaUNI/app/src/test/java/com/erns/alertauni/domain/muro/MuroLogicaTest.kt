@@ -48,8 +48,8 @@ class MuroLogicaTest {
     ) = MuroPostEntity(
         cuenta = "uid", postId = id.toLong(), courseCatalogId = curso, courseCode = curso,
         courseName = "", authorId = "uid", authorName = "", title = titulo, content = contenido,
-        allowComments = true, countComments = 0, isPrivate = privado, receiverId = null,
-        receiverName = null, priority = prioridad,
+        allowComments = true, countComments = 0, isPrivate = privado,
+        priority = prioridad,
         archivedAt = if (archivado) "2026-06-02T10:00:00+00:00" else null,
         createdAtMillis = 0L, published = "2026-06-01 10:00:00", clientUuid = null
     )

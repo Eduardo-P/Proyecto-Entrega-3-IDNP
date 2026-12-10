@@ -179,8 +179,8 @@ class PostRepositoryImpl @Inject constructor(
                         priority = anuncio.priority,
                         allowComments = anuncio.allowComments,
                         isPrivate = anuncio.isPrivate,
-                        receiverId = if (anuncio.isPrivate) anuncio.receiverId else null,
-                        receiverName = if (anuncio.isPrivate) anuncio.receiverName else null,
+                        receiverIds = if (anuncio.isPrivate) anuncio.receiverIds else emptyList(),
+                        receiverNames = if (anuncio.isPrivate) anuncio.receiverNames else emptyList(),
                         creadoEn = ahora,
                         actualizadoEn = ahora
                     )

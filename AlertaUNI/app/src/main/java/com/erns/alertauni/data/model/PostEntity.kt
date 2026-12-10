@@ -20,13 +20,20 @@ data class PostEntity(
     @SerialName("count_comments") val countComments: Int,
     @SerialName("is_private") val isPrivate: Boolean,
     @SerialName("published") val date: String,
-    @SerialName("receiver_private") val receiverPrivate: String? = "",
     // Parte 3
     @SerialName("course_catalog_id") val courseCatalogId: String = "",
     @SerialName("author_id") val authorId: String = "",
-    @SerialName("receiver_name") val receiverName: String? = null,
+    /** Destinatarios de un privado (uno o varios). Solo los reciben el autor y los propios destinatarios. */
+    @SerialName("receivers") val receivers: List<Destinatario> = emptyList(),
     @SerialName("priority") val priority: Int = 2,
     @SerialName("archived_at") val archivedAt: String? = null,
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("client_uuid") val clientUuid: String? = null
+)
+
+/** Estudiante destinatario de un anuncio privado (posts_view.receivers). */
+@Serializable
+data class Destinatario(
+    @SerialName("student_id") val studentId: String,
+    @SerialName("name") val name: String = ""
 )

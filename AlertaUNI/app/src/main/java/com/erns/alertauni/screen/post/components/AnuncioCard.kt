@@ -1,5 +1,6 @@
 package com.erns.alertauni.screen.post.components
 
+import com.erns.alertauni.domain.muro.Destinatarios
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -236,10 +237,15 @@ fun AnuncioCard(
 
                     if (post.isPrivate) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Filled.Person, null, tint = MyPrivateFg, modifier = Modifier.size(14.dp))
+                            Icon(
+                                if (post.receiverIds.size > 1) Icons.Filled.Groups else Icons.Filled.Person, null,
+                                tint = MyPrivateFg, modifier = Modifier.size(14.dp)
+                            )
                             Text(
-                                // El estudiante solo ve privados dirigidos a él (RLS): «Solo para ti».
-                                if (gestionable) "Para: ${post.receiverName ?: "estudiante"}" else "Solo para ti",
+                                // El estudiante solo ve privados dirigidos a él (RLS): «Solo para ti»
+                                // o, si se envió a varios, «Para ti y N más».
+                                if (gestionable) "Para: ${Destinatarios.texto(post.receiverNames)}"
+                                else Destinatarios.paraEstudiante(post.receiverIds.size),
                                 style = AuText.Label,
                                 color = MyPrivateFg,
                                 maxLines = 1,
@@ -388,7 +394,10 @@ fun PendienteCard(
         if (pendiente.isPrivate) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Filled.Person, null, tint = MyPrivateFg, modifier = Modifier.size(14.dp))
-                Text("Para: ${pendiente.receiverName ?: "estudiante"}", style = AuText.Label, color = MyPrivateFg, maxLines = 1)
+                Text(
+                    "Para: ${Destinatarios.texto(pendiente.receiverNames)}",
+                    style = AuText.Label, color = MyPrivateFg, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
         }
         Text(pendiente.content, style = AuText.Body, color = MyForegroundColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
