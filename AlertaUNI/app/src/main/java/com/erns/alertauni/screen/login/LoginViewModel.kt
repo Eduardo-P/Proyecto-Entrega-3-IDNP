@@ -3,7 +3,9 @@ package com.erns.alertauni.screen.login
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
+import com.erns.alertauni.data.model.BackendException
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
@@ -36,9 +38,9 @@ class LoginViewModel @Inject constructor(
     sealed class AuthState {
         object Loading : AuthState()
         object Unauthenticated : AuthState()
-        object IncompleteProfile : AuthState() // Necesita elegir Rol
-        object CompleteProfile : AuthState() // Necesita elegir Rol
+        object IncompleteProfile : AuthState() // Correo no registrado en AlertaUNI
         object Authenticated : AuthState()     // Flujo completo
+        data class Error(val message: String) : AuthState()
     }
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
@@ -109,7 +111,14 @@ class LoginViewModel @Inject constructor(
 
                     }.onFailure {
                         Log.e(TAG, "Fail check profile: ${it.message}")
-                        _authState.value = AuthState.IncompleteProfile
+                        val code = (it as? BackendException)?.errorData?.code
+                        _authState.value = if (code == "PROFILE_NOT_FOUND" || code == "PROFILE_INCOMPLETE") {
+                            // Correo no precargado: el rol lo define el backend, no el usuario.
+                            AuthState.IncompleteProfile
+                        } else {
+                            authRepository.signOut()
+                            AuthState.Error("No se pudo verificar tu cuenta. Revisa tu conexión e inténtalo de nuevo.")
+                        }
                     }
 
                 }.onFailure { e ->
@@ -139,15 +148,26 @@ class LoginViewModel @Inject constructor(
 
     }
 
-    fun updateUserProfile(googleAccountRequest: GoogleAccountRequest) {
+    /** Vuelve al estado inicial una vez que la pantalla consumió el resultado. */
+    fun resetAuthState() {
+        _authState.value = AuthState.Unauthenticated
+    }
+
+    /**
+     * Cierra la sesión de Supabase y limpia la credencial de Google elegida,
+     * para que el selector de cuentas vuelva a aparecer en el próximo intento.
+     */
+    fun signOut(context: Context, onDone: () -> Unit) {
         viewModelScope.launch {
-            authRepository.updateProfile(googleAccountRequest).onSuccess {
-                Log.d(TAG, "Se actualizo correctamente ${it}")
-                _authState.value = AuthState.CompleteProfile
-            }.onFailure {
-                Log.d(TAG, "Fallo actualizando el perfil ${it}")
-                _authState.value = AuthState.IncompleteProfile
+            authRepository.signOut()
+            try {
+                CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo limpiar la credencial: ${e.message}")
             }
+            dataStoreHelper.clearUserType()
+            _authState.value = AuthState.Unauthenticated
+            onDone()
         }
     }
 

@@ -79,9 +79,7 @@ fun AppNavigation(modifier: Modifier = Modifier) {
 
         composable(RouteScreen.Profile.route) {
             ProfileScreen(
-                onCompleteProfile = {
-                    navController.navigate(RouteScreen.Posts.route)
-                }
+                onSignedOut = { navController.popBackStack(RouteScreen.Login.route, inclusive = false) }
             )
         }
     }

@@ -57,7 +57,11 @@ fun LoginScreen(
                 onLoginSuccess(DataStoreHelper(context).getUserType() ?: "")
             }
         } else if (authState.value == AuthState.IncompleteProfile) {
+            viewModel.resetAuthState()
             onIncompleteProfile()
+        } else if (authState.value is AuthState.Error) {
+            Toast.makeText(context, (authState.value as AuthState.Error).message, Toast.LENGTH_LONG).show()
+            viewModel.resetAuthState()
         }
     }
 

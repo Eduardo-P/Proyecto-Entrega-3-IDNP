@@ -4,9 +4,7 @@ import android.util.Log
 import com.erns.alertauni.common.AppEvent
 import com.erns.alertauni.common.AppEventManager
 import com.erns.alertauni.data.model.BackendException
-import com.erns.alertauni.data.model.GoogleAccountRequest
 import com.erns.alertauni.data.model.UserProfile
-import com.erns.alertauni.data.model.UserProfileResponse
 import com.erns.alertauni.data.remote.AuthDataSource
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.gotrue.auth
@@ -51,12 +49,11 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun updateProfile(googleAccountRequest: GoogleAccountRequest): Result<UserProfileResponse> {
-        return try {
-            val success = authDataSource.callUpdateProfileEndpoint(googleAccountRequest)
-            Result.success(success.data)
+    override suspend fun signOut() {
+        try {
+            supabaseClient.auth.signOut()
         } catch (e: Exception) {
-            Result.failure(e)
+            Log.w("AuthRepository", "signOut: ${e.message}")
         }
     }
 

@@ -57,8 +57,8 @@ fun MainAppNavigation(navController: NavHostController = rememberNavController()
 
         composable(RouteScreen.Profile.route) {
             ProfileScreen(
-                onCompleteProfile = { userType ->
-                    userTypeSelected.value = userType
+                onSignedOut = {
+                    navController.popBackStack(RouteScreen.Login.route, inclusive = false)
                 }
             )
         }

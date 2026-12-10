@@ -1,6 +1,5 @@
 package com.erns.alertauni.screen.login
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -8,171 +7,97 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.erns.alertauni.data.model.GoogleAccountRequest
 
-
+/**
+ * Cuenta de Google que no está precargada como docente ni estudiante.
+ *
+ * Los roles los define el backend (filas precargadas en professor/student,
+ * vinculadas por correo); el usuario NO puede elegir su rol. Esta pantalla
+ * reemplaza al antiguo formulario "Docente / Estudiante" de la app base,
+ * que permitía autoasignarse un rol.
+ */
 @Composable
 fun ProfileScreen(
-    onCompleteProfile: (String) -> Unit,
+    onSignedOut: () -> Unit,
+    viewModel: LoginViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val viewModel: LoginViewModel = hiltViewModel()
-    val authState = viewModel.authState.collectAsState()
-    val googleAccountRequest = remember { mutableStateOf<GoogleAccountRequest?>(null) }
-    val userTypeSelected = remember { mutableStateOf("") }
-    val userTypeMenu = viewModel.userTypeMenu
+    val account by viewModel.googleAccountRequest.collectAsState()
 
+    LaunchedEffect(Unit) { viewModel.getUserInfo() }
 
-    val onClickCreateAccount: (String?) -> Unit = { userType ->
-        if (userType != null) {
-            userTypeSelected.value = userType
-            viewModel.updateUserProfile(
-                GoogleAccountRequest(
-                    email = googleAccountRequest.value?.email ?: "",
-                    firstname = googleAccountRequest.value?.firstname ?: "",
-                    surname = googleAccountRequest.value?.surname ?: "",
-                    user_type = userType
-                )
-            )
-        } else {
-            Toast.makeText(context, "Seleccione Docente o Estudiante", Toast.LENGTH_SHORT).show()
-        }
-
-    }
-
-    LaunchedEffect(authState.value) {
-        if (authState.value == LoginViewModel.AuthState.CompleteProfile) {
-            onCompleteProfile(userTypeSelected.value)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.getUserInfo()
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.googleAccountRequest.collect {
-            googleAccountRequest.value = it
-        }
-    }
-
-    if (googleAccountRequest.value != null) {
-        AccountScreenLayoutPage2(
-            googleAccountRequest.value!!,
-            userTypeMenu,
-            onClickCreateAccount
-        )
-    } else {
-        Text(text = "No se puede mostrar información")
-    }
-
+    UnregisteredAccountLayout(
+        email = account?.email.orEmpty(),
+        onUseAnotherAccount = { viewModel.signOut(context, onSignedOut) }
+    )
 }
 
 @Composable
-fun AccountScreenLayoutPage2(
-    googleAccountRequest: GoogleAccountRequest,
-    userTypeMenu: Map<String, String>,
-    onClickCreateAccount: (String?) -> Unit
+fun UnregisteredAccountLayout(
+    email: String,
+    onUseAnotherAccount: () -> Unit
 ) {
-    val selectedIndex = remember { mutableStateOf(googleAccountRequest.user_type) }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        Icon(
+            imageVector = Icons.Filled.Warning,
+            contentDescription = null,
+            modifier = Modifier.size(64.dp),
+            tint = MaterialTheme.colorScheme.error
+        )
+        Spacer(Modifier.height(16.dp))
         Text(
-            text = "Información obtenida de Google",
-            fontSize = 24.sp,
+            text = "Cuenta no registrada",
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
-        Spacer(modifier = Modifier.height(20.dp))
-
-        OutlinedTextField(
-            value = googleAccountRequest.email,
-            onValueChange = {},
-            label = { Text("Email") },
-            enabled = false
+        Spacer(Modifier.height(12.dp))
+        if (email.isNotBlank()) {
+            Text(
+                text = email,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Text(
+            text = "Este correo no figura como docente ni como estudiante en AlertaUNI. " +
+                "Ingresa con tu correo institucional registrado o pide a tu docente que te agregue.",
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            value = googleAccountRequest.firstname,
-            onValueChange = {},
-            label = { Text("Nombres") },
-            enabled = false
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            value = googleAccountRequest.surname,
-            onValueChange = {},
-            label = { Text("Apellidos") },
-            enabled = false
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-        SegmentedSelector(selectedIndex, userTypeMenu)
-
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
         Button(
+            onClick = onUseAnotherAccount,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 42.dp),
-            onClick = { onClickCreateAccount(selectedIndex.value) }
+                .padding(horizontal = 24.dp)
         ) {
-            Text("Actualizar Información")
-        }
-
-    }
-
-}
-
-@Composable
-fun SegmentedSelector(selectedIndex: MutableState<String?>, userTypeMenu: Map<String, String>) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 42.dp)
-    ) {
-        userTypeMenu.entries.forEachIndexed { index, entry ->
-            SegmentedButton(
-                selected = selectedIndex.value == entry.key,
-                onClick = { selectedIndex.value = entry.key },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index,
-                    userTypeMenu.size
-                )
-            ) {
-                Text(entry.value)
-            }
+            Text("Usar otra cuenta")
         }
     }
-
-    val selected = if (selectedIndex.value != null) userTypeMenu[selectedIndex.value!!] else "---"
-    Spacer(modifier = Modifier.height(12.dp))
-    Text(
-        text = "Selección actual: ${selected}",
-        fontSize = 18.sp
-    )
-
-
 }
