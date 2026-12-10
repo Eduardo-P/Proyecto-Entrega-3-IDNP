@@ -290,7 +290,7 @@ fun MainMenuScreen(userType: String) {
                         }
                     )
                 ) {
-                    PostCommentScreen()
+                    PostCommentScreen(onVolver = { navController.popBackStack() })
                 }
 
                 composable(RouteMainMenu.Courses.route) {

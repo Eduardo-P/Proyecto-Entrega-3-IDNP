@@ -3,13 +3,11 @@ package com.erns.alertauni.data.remote.api
 object ApiConstants {
     const val GET_COURSE_CATALOG = "service-course-catalog"
     const val ADD_POST_PUBLIC = "service-post-add"
-    const val ADD_POST_PRIVATE = "service-post-private-add"
     const val GET_POSTS = "service-posts"
     const val GET_POST = "service-post-get"
     const val ARCHIVE_POST = "service-post-archive"
     const val POST_COMMENTS = "service-post-comments"
     const val ADD_COMMENT = "service-comment-add"
-    const val ADD_COMMENT_PRIVATE = "service-comment-add-private"
     const val GET_COMMENTS = "service-comments"
     const val CREATE_ACCOUNT = "service-create-account"
     const val CHECK_PROFILE = "service-check-profile"
