@@ -180,7 +180,7 @@ fun TeacherContactStudentCard(
                     )
                     Text(
                         modifier = Modifier.padding(start = 8.dp),
-                        text = "${studentEntity.surname}, ${studentEntity.firstname}",
+                        text = studentEntity.nombreLista,
                         fontSize = 14.sp,
                     )
                 }

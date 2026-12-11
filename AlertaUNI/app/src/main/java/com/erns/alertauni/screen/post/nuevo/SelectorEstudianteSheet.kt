@@ -73,7 +73,7 @@ fun SelectorEstudianteSheet(
     var consulta by rememberSaveable { mutableStateOf("") }
     var elegidos by rememberSaveable { mutableStateOf(seleccionadosIds.toList()) }
     val visibles = remember(estudiantes, consulta) {
-        estudiantes.filter { TextoBusqueda.contiene("${it.surname} ${it.firstname} ${it.codigo}", consulta) }
+        estudiantes.filter { TextoBusqueda.contiene("${it.surname} ${it.firstname} ${it.codigo} ${it.email}", consulta) }
     }
     // Solo cuentan los que están en la lista del curso (en su orden alfabético).
     val actuales = estudiantes.filter { it.student_id in elegidos }
@@ -145,10 +145,10 @@ fun SelectorEstudianteSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Iniciales("${e.firstname} ${e.surname}", seleccionado = activo, tam = 40.dp)
+                            Iniciales(e.nombre, seleccionado = activo, tam = 40.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "${e.surname}, ${e.firstname}",
+                                    e.nombreLista,
                                     style = AuText.LabelLarge,
                                     color = if (activo) MyPrivateFg else MyForegroundColor,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -184,7 +184,7 @@ fun SelectorEstudianteSheet(
                     Text(
                         when (actuales.size) {
                             0 -> "Elige uno o varios estudiantes"
-                            1 -> "Elegir a ${actuales[0].firstname} ${actuales[0].surname}"
+                            1 -> "Elegir a ${actuales[0].nombre}"
                             else -> "Elegir ${Destinatarios.estudiantes(actuales.size)}"
                         },
                         style = AuText.LabelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis
