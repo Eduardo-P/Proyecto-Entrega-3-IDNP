@@ -7,7 +7,8 @@ import { adminClient, PROFESSOR, requireUser } from "../_shared/auth.ts";
 import { asignarCodigoNuevo, COLUMNAS_CURSO } from "../_shared/cursos.ts";
 import { fromDbError, handle, HttpError, json, readBody, requireString } from "../_shared/http.ts";
 
-const GRUPOS = ["A", "B", "C", "D"];
+// Una letra de A a Z (mismo CHECK que course_catalog.group_type): ya no se limita a A–D.
+const GRUPO_RE = /^[A-Z]$/;
 const TIPOS = ["TEORIA", "PRACTICA", "LABORATORIO"];
 
 interface Cuerpo {
@@ -29,7 +30,7 @@ Deno.serve(handle(async (req) => {
     throw new HttpError(400, "INVALID_DATA", "El semestre debe tener la forma 2026A o 2026B");
   }
   const grupo = requireString(body.group_type, "group_type", 1).toUpperCase();
-  if (!GRUPOS.includes(grupo)) throw new HttpError(400, "INVALID_DATA", "Grupo inválido (A–D)");
+  if (!GRUPO_RE.test(grupo)) throw new HttpError(400, "INVALID_DATA", "El grupo debe ser una letra de la A a la Z");
   const tipo = requireString(body.course_type, "course_type", 12).toUpperCase();
   if (!TIPOS.includes(tipo)) throw new HttpError(400, "INVALID_DATA", "Tipo inválido");
   const abierto = body.enrollment_open !== false;

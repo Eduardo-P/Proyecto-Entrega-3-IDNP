@@ -163,14 +163,11 @@ fun NuevoCursoScreen(
 
             Espacio()
             Etiqueta("Grupo", error = viewModel.error(CampoCurso.GRUPO) != null)
-            SelectorOpciones(
-                opciones = NuevoCursoViewModel.GRUPOS.map { it to it },
-                seleccionada = viewModel.grupo,
+            SelectorGrupo(
+                grupo = viewModel.grupo,
+                error = viewModel.error(CampoCurso.GRUPO),
                 onElegir = viewModel::onGrupo
             )
-            viewModel.error(CampoCurso.GRUPO)?.let {
-                Text(it, style = AuText.Caption, color = MyPrioHighFg, modifier = Modifier.padding(start = 4.dp))
-            }
 
             Espacio()
             Etiqueta("Tipo")
@@ -271,6 +268,41 @@ private fun SelectorCursoCatalogo(catalogo: CatalogoUiState, viewModel: NuevoCur
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Grupo como lista desplegable (A–J): con botones fijos solo cabían A–D y no había
+ * forma de crear un «Grupo E» o «F». El servidor acepta cualquier letra.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectorGrupo(grupo: String?, error: String?, onElegir: (String) -> Unit) {
+    var abierto by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = abierto, onExpandedChange = { abierto = it }) {
+        OutlinedTextField(
+            value = grupo?.let { "Grupo $it" } ?: "",
+            onValueChange = {},
+            readOnly = true,
+            placeholder = { Text("Elige el grupo", style = AuText.Input) },
+            textStyle = AuText.Input,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = abierto) },
+            isError = error != null,
+            supportingText = error?.let { { Text(it) } },
+            shape = RoundedCornerShape(8.dp),
+            colors = coloresCampo(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+        )
+        ExposedDropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }, containerColor = MySurfaceColor) {
+            NuevoCursoViewModel.GRUPOS.forEach { g ->
+                DropdownMenuItem(
+                    text = { Text("Grupo $g") },
+                    onClick = { abierto = false; onElegir(g) }
+                )
             }
         }
     }

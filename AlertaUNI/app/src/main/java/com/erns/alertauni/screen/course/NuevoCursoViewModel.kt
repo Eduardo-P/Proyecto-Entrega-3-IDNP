@@ -104,7 +104,9 @@ class NuevoCursoViewModel @Inject constructor(
             }
             if (grupo == null) put(CampoCurso.GRUPO, "Elige el grupo")
         }
-        if (errores.isNotEmpty()) {
+        // grupo ya se validó arriba; el smart cast evita el `!!`.
+        val grupoElegido = grupo
+        if (errores.isNotEmpty() || grupoElegido == null) {
             erroresCampos = errores
             return
         }
@@ -113,7 +115,7 @@ class NuevoCursoViewModel @Inject constructor(
             courseId = if (cursoNuevo) null else cursoId,
             nuevoCurso = if (cursoNuevo) CursoNuevo(code = acr, name = nombre.trim()) else null,
             semestre = semestre,
-            grupo = grupo!!,
+            grupo = grupoElegido,
             tipo = tipo,
             matriculaAbierta = matriculaAbierta
         )
@@ -148,7 +150,8 @@ class NuevoCursoViewModel @Inject constructor(
             return listOf(actual, siguiente)
         }
 
-        val GRUPOS = listOf("A", "B", "C", "D")
+        /** A–J en la lista (el servidor acepta A–Z: si algún día hace falta más, basta ampliar aquí). */
+        val GRUPOS = ('A'..'J').map { it.toString() }
         val TIPOS = listOf("TEORIA" to "Teoría", "PRACTICA" to "Práctica", "LABORATORIO" to "Laboratorio")
     }
 }
