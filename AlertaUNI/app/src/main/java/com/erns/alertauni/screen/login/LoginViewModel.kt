@@ -3,46 +3,49 @@ package com.erns.alertauni.screen.login
 import android.app.Application
 import android.content.Context
 import android.util.Log
-import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
-import com.erns.alertauni.data.model.BackendException
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.erns.alertauni.BuildConfig
+import com.erns.alertauni.data.model.BackendException
 import com.erns.alertauni.data.model.GoogleAccountRequest
-import com.erns.alertauni.data.remote.DeviceTokenDataSource
 import com.erns.alertauni.data.repository.AuthRepository
-import com.erns.alertauni.sync.TokenScheduler
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeoutOrNull
+import com.erns.alertauni.domain.manager.CierreSesion
 import com.erns.alertauni.domain.manager.DataStoreHelper
+import com.erns.alertauni.sync.SesionBackend
+import com.erns.alertauni.sync.TokenScheduler
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(
-    private val application: Application,
+    application: Application,
     private val authRepository: AuthRepository,
     private val dataStoreHelper: DataStoreHelper,
     private val tokenScheduler: TokenScheduler,
-    private val deviceTokens: DeviceTokenDataSource
+    private val sesionBackend: SesionBackend,
+    private val cierreSesion: CierreSesion
 ) : AndroidViewModel(application) {
     private val TAG = "LoginViewModel"
 
     sealed class AuthState {
+        /** Al abrir: se comprueba si hay una sesión recordada. */
         object Loading : AuthState()
         object Unauthenticated : AuthState()
+        /** Se eligió la cuenta y se está verificando con el servidor: botón deshabilitado. */
+        object Verificando : AuthState()
         object IncompleteProfile : AuthState() // Correo no registrado en AlertaUNI
         object Authenticated : AuthState()     // Flujo completo
         data class Error(val message: String) : AuthState()
@@ -55,101 +58,133 @@ class LoginViewModel @Inject constructor(
     private val _rememberMe = MutableStateFlow(false)
     val rememberMe: StateFlow<Boolean> = _rememberMe.asStateFlow()
 
-    val userTypeMenu = mapOf(
-        "PROFESSOR" to "Docente",
-        "STUDENT" to "Estudiante"
-    )
-
     init {
-        viewModelScope.launch {
-            dataStoreHelper.clearUserType()
+        viewModelScope.launch { restaurarSesion() }
+    }
+
+    /**
+     * «Recordar cuenta»: si estaba marcada y supabase-kt conserva la sesión de la misma
+     * cuenta, se entra sin volver a elegir la cuenta de Google. Si no, se olvida el rol
+     * guardado y se muestra el botón de inicio de sesión (comportamiento de la base).
+     */
+    private suspend fun restaurarSesion() {
+        val recordar = dataStoreHelper.getRememberMe()
+        _rememberMe.value = recordar
+        if (recordar) {
+            val usuario = try {
+                sesionBackend.lista()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo recuperar la sesión guardada: ${e.message}")
+                null
+            }
+            if (usuario != null && usuario.id == dataStoreHelper.getUserUid()) {
+                Log.d(TAG, "Sesión recordada: se entra sin elegir la cuenta")
+                completarIngreso(sinConexionUsaGuardado = true)
+                return
+            }
         }
+        dataStoreHelper.clearUserType()
+        _authState.value = AuthState.Unauthenticated
     }
 
     fun startSessionWithGoogle(context: Context) {
+        if (_authState.value == AuthState.Verificando) return // evita dos selectores seguidos
         Log.d(TAG, "Iniciando sesión con Google...")
         val credentialManager = CredentialManager.create(context)
 
-        // 1. Configurar las opciones de Google ID
         val googleIdOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false) // <-- ¡Cámbialo a FALSE para que no falle en el emulador!
+            .setFilterByAuthorizedAccounts(false) // false: en el emulador no hay cuentas autorizadas previas
             .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-            .setAutoSelectEnabled(false) // Evita que parpadee seleccionando una cuenta automáticamente si hay varias
+            .setAutoSelectEnabled(false) // con varias cuentas, que el usuario elija
             .build()
 
-        // 2. Crear la solicitud general
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(googleIdOption)
             .build()
 
-        // 3. Ejecutar la solicitud dentro de una corrutina
         viewModelScope.launch {
             try {
-                val result = credentialManager.getCredential(
-                    context = context,
-                    request = request
-                )
+                val result = credentialManager.getCredential(context = context, request = request)
+                _authState.value = AuthState.Verificando
 
-                // 4. Extraer la credencial de Google
-                val googleIdTokenCredential =
-                    GoogleIdTokenCredential.createFrom(result.credential.data)
-
-                val googleIdToken = googleIdTokenCredential.idToken
+                val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(result.credential.data)
                 val firstname = googleIdTokenCredential.givenName ?: ""
                 val surname = googleIdTokenCredential.familyName ?: ""
 
-                authRepository.signInSupaWithGoogle(googleIdToken).onSuccess {
-                    val email = it.email ?: ""
-                    dataStoreHelper.saveEmail(email)
-                    dataStoreHelper.saveUserUid(it.id)   // clave de cuenta en Room
-                    dataStoreHelper.setFirstname(firstname)
-                    dataStoreHelper.setSurname(surname)
-                    authRepository.checkProfile().onSuccess { profile ->
-                        Log.d(TAG, "Success check profile user_email: ${profile.user_email}")
-                        Log.d(TAG, "Success check profile user_type: ${profile.user_type}")
-
-                        dataStoreHelper.setUserType(profile.user_type)
-                        // Asocia este teléfono a la cuenta para recibir avisos (Worker con red).
-                        tokenScheduler.programarRegistro()
-                        _authState.value = AuthState.Authenticated
-
-                    }.onFailure {
-                        Log.e(TAG, "Fail check profile: ${it.message}")
-                        val code = (it as? BackendException)?.errorData?.code
-                        _authState.value = if (code == "PROFILE_NOT_FOUND" || code == "PROFILE_INCOMPLETE") {
-                            // Correo no precargado: el rol lo define el backend, no el usuario.
-                            AuthState.IncompleteProfile
-                        } else {
-                            authRepository.signOut()
-                            AuthState.Error("No se pudo verificar tu cuenta. Revisa tu conexión e inténtalo de nuevo.")
-                        }
+                authRepository.signInSupaWithGoogle(googleIdTokenCredential.idToken)
+                    .onSuccess {
+                        dataStoreHelper.saveEmail(it.email ?: "")
+                        dataStoreHelper.saveUserUid(it.id)   // clave de cuenta en Room
+                        dataStoreHelper.setFirstname(firstname)
+                        dataStoreHelper.setSurname(surname)
+                        completarIngreso(sinConexionUsaGuardado = false)
                     }
-
-                }.onFailure { e ->
-                    Log.e(TAG, "Error signing in with Google $e")
-                    _authState.value = AuthState.Unauthenticated
-                }
-
-            } catch (e: NoCredentialException) {
-                Log.e(TAG, "No credential found", e)
+                    .onFailure { e ->
+                        Log.e(TAG, "Error al iniciar sesión en Supabase: $e")
+                        _authState.value = AuthState.Error(
+                            "No se pudo iniciar sesión. Revisa tu conexión e inténtalo de nuevo."
+                        )
+                    }
+            } catch (e: GetCredentialCancellationException) {
+                // El usuario cerró el selector de cuentas: no es un error, no se avisa.
+                Log.d(TAG, "Selector de cuentas cancelado")
                 _authState.value = AuthState.Unauthenticated
+            } catch (e: NoCredentialException) {
+                Log.e(TAG, "No hay cuentas de Google en el teléfono", e)
+                _authState.value = AuthState.Error(
+                    "No hay ninguna cuenta de Google en este teléfono. Agrega una desde Ajustes."
+                )
             } catch (e: GetCredentialException) {
-                e.printStackTrace()
+                Log.e(TAG, "Error de Google al elegir la cuenta", e)
+                _authState.value = AuthState.Error(
+                    "Google no pudo completar el inicio de sesión. Inténtalo de nuevo."
+                )
             }
         }
     }
 
+    /**
+     * Pide el rol al servidor y deja la cuenta lista. Al restaurar una sesión recordada
+     * sin conexión se usa el rol guardado: el muro se muestra desde Room.
+     */
+    private suspend fun completarIngreso(sinConexionUsaGuardado: Boolean) {
+        _authState.value = AuthState.Verificando
+        authRepository.checkProfile()
+            .onSuccess { profile ->
+                Log.d(TAG, "Perfil verificado: user_type=${profile.user_type}")
+                dataStoreHelper.setUserType(profile.user_type)
+                // Asocia este teléfono a la cuenta para recibir avisos (Worker con red).
+                tokenScheduler.programarRegistro()
+                _authState.value = AuthState.Authenticated
+            }
+            .onFailure {
+                Log.e(TAG, "Fail check profile: ${it.message}")
+                val code = (it as? BackendException)?.errorData?.code
+                val guardado = dataStoreHelper.getUserType()
+                _authState.value = when {
+                    // Correo no precargado: el rol lo define el backend, no el usuario.
+                    code == "PROFILE_NOT_FOUND" || code == "PROFILE_INCOMPLETE" -> AuthState.IncompleteProfile
+                    sinConexionUsaGuardado && it !is BackendException && !guardado.isNullOrEmpty() ->
+                        AuthState.Authenticated
+                    else -> {
+                        authRepository.signOut()
+                        AuthState.Error("No se pudo verificar tu cuenta. Revisa tu conexión e inténtalo de nuevo.")
+                    }
+                }
+            }
+    }
+
     fun getUserInfo() {
         viewModelScope.launch {
-            val googleAccountRequest = GoogleAccountRequest(
+            _googleAccountRequest.value = GoogleAccountRequest(
                 email = dataStoreHelper.getEmail(),
                 firstname = dataStoreHelper.getFirstname(),
                 surname = dataStoreHelper.getSurname(),
                 user_type = dataStoreHelper.getUserType()
             )
-            _googleAccountRequest.value = googleAccountRequest
         }
-
     }
 
     /** Vuelve al estado inicial una vez que la pantalla consumió el resultado. */
@@ -157,30 +192,12 @@ class LoginViewModel @Inject constructor(
         _authState.value = AuthState.Unauthenticated
     }
 
-    /**
-     * Cierra la sesión de Supabase y limpia la credencial de Google elegida,
-     * para que el selector de cuentas vuelva a aparecer en el próximo intento.
-     */
+    /** Desde la pantalla de perfil incompleto («Usar otra cuenta»). */
     fun signOut(context: Context, onDone: () -> Unit) {
         viewModelScope.launch {
-            desvincularToken() // antes del signOut: el servidor necesita la sesión para saber de quién es
-            authRepository.signOut()
-            try {
-                CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
-            } catch (e: Exception) {
-                Log.w(TAG, "No se pudo limpiar la credencial: ${e.message}")
-            }
-            dataStoreHelper.clearUserType()
-            dataStoreHelper.clearUserUid()
+            cierreSesion.cerrar(context)
             _authState.value = AuthState.Unauthenticated
             onDone()
-        }
-    }
-
-    private fun checkSession2() {
-        viewModelScope.launch {
-            val remember = dataStoreHelper.getRememberMe()
-            _rememberMe.value = remember
         }
     }
 
@@ -189,29 +206,5 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             dataStoreHelper.saveRememberMe(value)
         }
-    }
-
-
-    /**
-     * Al cerrar sesión este teléfono deja de recibir los avisos de la cuenta: se borra el
-     * token en el servidor y además se invalida en Firebase (si no hubo red, FCM lo
-     * rechazará en el próximo envío y el servidor lo eliminará). Si otra cuenta inicia
-     * sesión sin cerrar la anterior, register_device_token reasigna el token a la nueva.
-     */
-    private suspend fun desvincularToken() {
-        tokenScheduler.cancelar()
-        val token = dataStoreHelper.getFCMToken()
-        try {
-            if (token.isNotEmpty()) {
-                withTimeoutOrNull(5_000) { deviceTokens.desregistrar(token) }
-                    ?: Log.w(TAG, "Sin respuesta al desregistrar el token")
-            }
-            deviceTokens.borrarTokenLocal()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "No se pudo desvincular el token: ${e.message}")
-        }
-        dataStoreHelper.clearFCMToken()
     }
 }

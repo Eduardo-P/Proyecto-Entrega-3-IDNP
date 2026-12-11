@@ -63,6 +63,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.erns.alertauni.screen.course.CourseViewModel
 import com.erns.alertauni.screen.course.NuevoCursoScreen
 import android.Manifest
+import androidx.compose.runtime.CompositionLocalProvider
+import com.erns.alertauni.screen.login.LocalMenuCuenta
+import com.erns.alertauni.screen.login.MenuCuenta
+import com.erns.alertauni.screen.login.SesionViewModel
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -75,7 +79,9 @@ import kotlinx.coroutines.flow.first
 
 @Composable
 fun MainAppNavigation(navController: NavHostController = rememberNavController()) {
-    val userTypeSelected = remember { mutableStateOf("") }
+    // rememberSaveable: al girar la pantalla la Activity se recrea; con remember se perdía el rol
+    // y se volvía a la pantalla de inicio de sesión.
+    val userTypeSelected = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     NavHost(
         navController = navController,
         startDestination = RouteScreen.Login.route
@@ -106,7 +112,13 @@ fun MainAppNavigation(navController: NavHostController = rememberNavController()
     }
 
     if(userTypeSelected.value.isNotEmpty()){
-        MainMenuScreen(userTypeSelected.value)
+        // key: si se cierra sesión y entra otra cuenta, el menú (y su NavHost) se crea de cero.
+        androidx.compose.runtime.key(userTypeSelected.value) {
+            MainMenuScreen(
+                userType = userTypeSelected.value,
+                onSesionCerrada = { userTypeSelected.value = "" }
+            )
+        }
     }
 }
 
@@ -117,7 +129,25 @@ private const val RESULTADO_MENSAJE = "enviado_mensaje"
 private const val RESULTADO_CURSO_CREADO = "curso_creado"
 
 @Composable
-fun MainMenuScreen(userType: String) {
+fun MainMenuScreen(userType: String, onSesionCerrada: () -> Unit = {}) {
+    // Menú de la cuenta de la cabecera: correo y «Cerrar sesión» (vuelve al inicio de sesión).
+    val sesionViewModel: SesionViewModel = hiltViewModel()
+    val correo by sesionViewModel.correo.collectAsStateWithLifecycle()
+    val cerrando by sesionViewModel.cerrando.collectAsStateWithLifecycle()
+    val contexto = LocalContext.current
+    LaunchedEffect(Unit) { sesionViewModel.cargarCorreo() }
+    val menuCuenta = MenuCuenta(
+        correo = correo,
+        cerrando = cerrando,
+        onCerrarSesion = { sesionViewModel.cerrarSesion(contexto, onSesionCerrada) }
+    )
+    CompositionLocalProvider(LocalMenuCuenta provides menuCuenta) {
+        ContenidoMenuPrincipal(userType)
+    }
+}
+
+@Composable
+private fun ContenidoMenuPrincipal(userType: String) {
     val items = mutableListOf<RouteMainMenu>()
     val fabAction = remember { mutableStateOf<() -> Unit>({}) }
     val navController = rememberNavController()
@@ -173,6 +203,14 @@ fun MainMenuScreen(userType: String) {
         SideEffect {
             val window = (view.context as Activity).window
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+        }
+        // Al cerrar sesión el menú sale de la composición: se restauran los íconos oscuros
+        // para el fondo claro del inicio de sesión (si no, quedaban blancos sobre blanco).
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose {
+                val window = (view.context as Activity).window
+                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = true
+            }
         }
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +42,7 @@ fun LoginScreen(
     viewModel: LoginViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val authState = viewModel.authState.collectAsState(initial = false)
+    val authState = viewModel.authState.collectAsState()
     val rememberMe = viewModel.rememberMe.collectAsState()
 
     val btnAutenticar: () -> Unit = {
@@ -56,6 +57,9 @@ fun LoginScreen(
             } else {
                 onLoginSuccess(DataStoreHelper(context).getUserType() ?: "")
             }
+            // Listo para un nuevo inicio de sesión (p. ej. tras «Cerrar sesión»): si el estado
+            // se quedara en Authenticated, volver a entrar no cambiaría nada y no se navegaría.
+            viewModel.resetAuthState()
         } else if (authState.value == AuthState.IncompleteProfile) {
             viewModel.resetAuthState()
             onIncompleteProfile()
@@ -66,6 +70,7 @@ fun LoginScreen(
     }
 
     LoginLayout(
+        cargando = authState.value == AuthState.Loading || authState.value == AuthState.Verificando,
         rememberMe = rememberMe.value,
         onRememberMeChange = { viewModel.setRememberMe(it) },
         btnAutenticar = btnAutenticar
@@ -75,6 +80,7 @@ fun LoginScreen(
 
 @Composable
 fun LoginLayout(
+    cargando: Boolean,
     rememberMe: Boolean,
     onRememberMeChange: (Boolean) -> Unit,
     btnAutenticar: () -> Unit
@@ -92,7 +98,8 @@ fun LoginLayout(
                 .height(56.dp)
                 .padding(horizontal = 26.dp)
                 .border(width = 1.dp, color = Color(0xFF5E86EC), shape = RoundedCornerShape(0.dp))
-                .clickable(onClick = { btnAutenticar() }),
+                // Deshabilitado mientras se verifica: evita abrir dos selectores de cuentas.
+                .clickable(enabled = !cargando, onClick = { btnAutenticar() }),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Image(
@@ -123,6 +130,13 @@ fun LoginLayout(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
+        if (cargando) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Verificando tu cuenta…", modifier = Modifier.padding(start = 10.dp))
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
                 checked = rememberMe,

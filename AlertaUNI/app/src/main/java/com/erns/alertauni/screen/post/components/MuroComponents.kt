@@ -5,6 +5,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import com.erns.alertauni.screen.login.LocalMenuCuenta
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -107,12 +114,83 @@ fun CabeceraPantalla(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(usuario.uppercase(), style = AuText.Small, color = MyPrimaryForegroundColor.copy(alpha = 0.85f), maxLines = 1)
+                NombreConMenuCuenta(usuario)
                 Text(titulo, style = AuText.Headline, color = MyPrimaryForegroundColor)
             }
             accion?.invoke()
         }
         debajo()
+    }
+}
+
+/**
+ * Nombre del usuario en la cabecera. Con el menú de la cuenta disponible, al tocarlo se
+ * ve el correo con el que se entró y «Cerrar sesión» (con confirmación).
+ */
+@Composable
+private fun NombreConMenuCuenta(usuario: String) {
+    val menu = LocalMenuCuenta.current
+    var abierto by remember { mutableStateOf(false) }
+    var confirmar by remember { mutableStateOf(false) }
+    val color = MyPrimaryForegroundColor.copy(alpha = 0.85f)
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = if (menu != null) {
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClickLabel = "Opciones de la cuenta") { abierto = true }
+            } else Modifier
+        ) {
+            Text(
+                usuario.uppercase(), style = AuText.Small, color = color,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (menu != null) Icon(Icons.Filled.ArrowDropDown, null, tint = color, modifier = Modifier.size(18.dp))
+        }
+        if (menu != null) {
+            DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }, containerColor = MySurfaceColor) {
+                if (menu.correo.isNotBlank()) {
+                    DropdownMenuItem(
+                        text = { Text(menu.correo, style = AuText.Label, color = MyMutedForegroundColor) },
+                        leadingIcon = { Icon(Icons.Outlined.AccountCircle, null) },
+                        onClick = {},
+                        enabled = false
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Cerrar sesión") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, null) },
+                    onClick = { abierto = false; confirmar = true }
+                )
+            }
+            if (confirmar || menu.cerrando) {
+                AlertDialog(
+                    onDismissRequest = { if (!menu.cerrando) confirmar = false },
+                    title = { Text("¿Cerrar sesión?", style = AuText.Title, color = MyForegroundColor) },
+                    text = {
+                        Text(
+                            "Este teléfono dejará de recibir las notificaciones de esta cuenta " +
+                                "hasta que vuelvas a iniciar sesión.",
+                            style = AuText.Body, color = MyMutedForegroundColor
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = menu.onCerrarSesion, enabled = !menu.cerrando) {
+                            if (menu.cerrando) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text("Cerrar sesión", color = MyPrimaryColor)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmar = false }, enabled = !menu.cerrando) {
+                            Text("Cancelar", color = MyPrimaryColor)
+                        }
+                    },
+                    containerColor = MySurfaceColor
+                )
+            }
+        }
     }
 }
 
@@ -206,9 +284,6 @@ fun FiltrosChips(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (filtro.archivados) {
-            item { ChipArchivados(true, onArchivados) }
-        }
         item {
             ChipDesplegable(
                 etiqueta = filtro.curso ?: "Curso",
@@ -233,8 +308,11 @@ fun FiltrosChips(
                 onElegir = onPrioridad
             )
         }
-        if (!filtro.archivados && mostrarArchivados) {
-            item { ChipArchivados(false, onArchivados) }
+        // Siempre en el mismo lugar: al activarlo solo cambia de aspecto (fondo y ✓).
+        // Moverlo al inicio hacía que el chip "saltara" bajo el dedo del usuario;
+        // el aviso sobre la lista ya indica que se están viendo los archivados.
+        if (mostrarArchivados || filtro.archivados) {
+            item(key = "archivados") { ChipArchivados(filtro.archivados, onArchivados) }
         }
     }
 }
