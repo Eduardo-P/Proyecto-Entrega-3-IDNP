@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.UUID
@@ -70,7 +72,16 @@ class PostRepositoryImpl @Inject constructor(
     /** Momento de la última descarga completa: evita repetirla al suscribirse justo después. */
     @Volatile private var ultimoRefrescoMs = 0L
 
-    override suspend fun refrescar(): Result<Unit> = withContext(io) {
+    /**
+     * La descarga inicial y la puesta al día que sigue a la suscripción del canal corren
+     * a la vez al abrir el muro. Sin este candado las dos descargaban el muro completo,
+     * porque la marca de "descarga reciente" se escribe al terminar la primera.
+     */
+    private val refrescoMutex = Mutex()
+
+    override suspend fun refrescar(): Result<Unit> = refrescoMutex.withLock { refrescarSinCandado() }
+
+    private suspend fun refrescarSinCandado(): Result<Unit> = withContext(io) {
         runCatching {
             val cuenta = cuentaActual()
             val posts = postDataSource.fetchPosts()
@@ -112,13 +123,15 @@ class PostRepositoryImpl @Inject constructor(
                 // comentarios, archivados o cierres de comentarios. Eso último solo lo trae
                 // la descarga completa (una petición). Si se acaba de hacer (p. ej. al
                 // iniciar sesión) basta con pedir los creados después del más reciente.
-                CambioPost.Suscrito ->
+                // El candado espera a que termine una descarga en curso antes de decidir.
+                CambioPost.Suscrito -> refrescoMutex.withLock {
                     if (System.currentTimeMillis() - ultimoRefrescoMs < REFRESCO_RECIENTE_MS) {
                         descargarNuevos()
                             .onSuccess { if (it > 0) Log.d(TAG, "Realtime: $it anuncios recuperados al reconectar") }
                     } else {
-                        refrescar().onSuccess { Log.d(TAG, "Realtime: muro puesto al día al reconectar") }
+                        refrescarSinCandado().onSuccess { Log.d(TAG, "Realtime: muro puesto al día al reconectar") }
                     }
+                }
 
                 // Comentario nuevo en un anuncio del muro: se vuelve a pedir SOLO ese anuncio,
                 // que trae el conteo exacto del servidor (sumar 1 fallaría con el comentario
