@@ -2,7 +2,7 @@
 
 Aplicación Android para que los **docentes** publiquen anuncios (públicos para un curso o privados para uno o varios estudiantes) y los **estudiantes** los reciban, los comenten y vean sus cursos. Esta entrega añade un backend real en Supabase, tiempo real, trabajo sin conexión y notificaciones push.
 
-**APK:** [Releases → v1.2](https://github.com/Eduardo-P/Proyecto-Entrega-3-IDNP/releases/tag/v1.2) (`AlertaUNI.apk`, firmado con la clave de depuración del equipo).
+**APK:** [Releases → v1.3](https://github.com/Eduardo-P/Proyecto-Entrega-3-IDNP/releases/tag/v1.3) (`AlertaUNI.apk`, firmado con la clave de depuración del equipo).
 
 **Cuentas de prueba** (precargadas, inicio de sesión con Google):
 
@@ -20,13 +20,13 @@ Solo pueden entrar correos precargados en la base de datos; cualquier otro ve «
 ### Docente
 - **Muro de anuncios** ordenado del más reciente al más antiguo, agrupado por fecha (Hoy, Esta semana…). Tarjetas con curso, tipo (Público / Privado con «Para: Ana, Luis y 2 más»), prioridad (franja de color + chip), resumen de 2 líneas, fecha amigable y número de comentarios.
 - **Búsqueda y filtros**: búsqueda fija por título o contenido (sin distinguir mayúsculas ni tildes, con resaltado y contador) y chips de curso, tipo, prioridad y archivados.
-- **Nuevo anuncio**: un solo formulario Público/Privado; curso; uno o varios estudiantes elegidos en una hoja inferior con búsqueda, casillas y «Seleccionar todos» (los elegidos se ven como chips que se pueden quitar); prioridad Alta/Media/Baja; permitir comentarios; resumen del destinatario («Lo recibirán los 5 estudiantes de IDNP») y confirmación en los privados. Un privado para varios estudiantes es **un solo anuncio**: todos ven a quiénes va y comparten el hilo de comentarios con el docente.
+- **Nuevo anuncio**: un solo formulario Público/Privado; curso (con su grupo y semestre); contenido de hasta 2000 caracteres; uno o varios estudiantes elegidos en una hoja inferior con búsqueda, casillas y «Seleccionar todos» (los elegidos se ven como chips que se pueden quitar); prioridad Alta/Media/Baja; permitir comentarios; resumen del destinatario («Lo recibirán los 5 estudiantes de IDNP») y confirmación en los privados. Un privado para varios estudiantes es **un solo anuncio**: todos ven a quiénes va y comparten el hilo de comentarios con el docente.
 - **Borrador automático** mientras se escribe; al volver se ofrece recuperarlo. Pantalla «Borradores». Un borrador nunca se publica solo.
 - **Envío sin conexión**: al publicar sin red el anuncio queda «Pendiente de envío» y se envía solo al volver la conexión, aunque la app esté cerrada, sin duplicarse.
 - **Menú ⋮** de cada anuncio: ver comentarios, habilitar/deshabilitar comentarios, archivar (con «Deshacer») y restaurar. Todo se guarda en el servidor.
 - **Comentarios** en tiempo real, estilo chat; contactos (estudiantes por curso).
 - **Cursos que dicto** (idea de la Parte 1): cada grupo muestra su **código de clase** (copiar y compartir), el número de estudiantes, un Switch para **abrir o cerrar la matrícula** (cerrada = el código no funciona) y **Regenerar** (el código anterior deja de funcionar).
-- **Nuevo curso**: elegir un curso del catálogo o crear uno nuevo (nombre + acrónimo), semestre, grupo A–D y tipo (Teoría/Práctica/Laboratorio). El servidor genera un código aleatorio y único y valida que el grupo no exista.
+- **Nuevo curso**: elegir un curso del catálogo o crear uno nuevo (nombre + acrónimo), semestre (el actual y el siguiente, calculados con la fecha), grupo (A–J en la app; el servidor acepta A–Z) y tipo (Teoría/Práctica/Laboratorio). El servidor genera un código aleatorio y único y valida que el grupo no exista.
 
 ### Estudiante
 - **Muro** con los anuncios públicos de sus cursos y los privados dirigidos a él («Solo para ti» o, si va a varios, «Para ti y 2 más»), en tiempo real, con búsqueda y filtros (sin gestión ni archivados).
@@ -38,6 +38,8 @@ Solo pueden entrar correos precargados en la base de datos; cualquier otro ve «
 ### Ambos
 - **Notificaciones push** al publicarse un anuncio que les corresponde (público: matriculados del curso y docente; privado: los estudiantes elegidos y el docente). Muestran el curso, el título y un resumen corto; al tocarlas se abre ese anuncio. Llegan con la app cerrada.
 - **Descarga mínima**: tras iniciar sesión solo se descargan los anuncios del usuario; los comentarios, solo al abrir un anuncio.
+- **Sesión**: «Recordar cuenta» entra directo al abrir la app (sin red, con los anuncios guardados). Tocando el nombre de la cabecera se ve el correo y se puede **cerrar sesión** (el teléfono deja de recibir las notificaciones de esa cuenta).
+- **Nombres**: los docentes llevan el nombre registrado; cada estudiante toma el de su cuenta de Google en su primer inicio de sesión. Hasta entonces se muestra su correo, nunca un nombre inventado.
 
 ---
 

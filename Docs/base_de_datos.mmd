@@ -57,8 +57,8 @@ erDiagram
     student {
         uuid        student_id PK "NOT NULL"
         timestamptz created_at    "NOT NULL"
-        text        firstname     "NOT NULL"
-        text        surname1      "NOT NULL"
+        text        firstname     "NULL hasta el 1er login (de Google)"
+        text        surname1      "NULL hasta el 1er login (de Google)"
         text        surname2
         text        email         "NOT NULL, UNIQUE lower(email)"
         text        codigo
@@ -77,7 +77,7 @@ erDiagram
         uuid        professor_id      FK "NOT NULL"
         text        course_id         FK "NOT NULL"
         text        semester             "NOT NULL"
-        group_type  group_type           "enum A-D"
+        text        group_type           "letra A-Z (CHECK)"
         course_type course_type          "enum TEORIA/PRACTICA/LABORATORIO"
         text        class_code           "UNIQUE"
         bool        class_code_enable    "NOT NULL"
