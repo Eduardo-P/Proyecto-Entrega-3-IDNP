@@ -1,8 +1,10 @@
 package com.erns.alertauni.screen.post
 
 import com.erns.alertauni.domain.muro.Destinatarios
+import com.erns.alertauni.domain.muro.Nombres
 import androidx.compose.foundation.clickable
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +13,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -74,6 +81,7 @@ import com.erns.alertauni.ui.theme.MyMutedColor
 import com.erns.alertauni.ui.theme.MyMutedForegroundColor
 import com.erns.alertauni.ui.theme.MyPrimaryColor
 import com.erns.alertauni.ui.theme.MyPrimaryForegroundColor
+import com.erns.alertauni.ui.theme.MyPrioHighFg
 import com.erns.alertauni.ui.theme.MyPrioMedBg
 import com.erns.alertauni.ui.theme.MyPrioMedFg
 import com.erns.alertauni.ui.theme.MyPrivateFg
@@ -150,25 +158,54 @@ fun PostCommentScreen(
                     if (post.isPrivate) {
                         Text(
                             // Aquí sí se listan todos: comparten este hilo de comentarios.
-                            if (ui.esDocente || post.receiverNames.size > 1) {
+                            // El estudiante se ve a sí mismo como «ti», igual que en su tarjeta.
+                            if (ui.esDocente) {
                                 "Para: ${Destinatarios.texto(post.receiverNames, max = 10)}"
                             } else {
-                                "Solo para ti"
+                                Destinatarios.paraTiConNombres(post.receiverIds, post.receiverNames, ui.miId)
                             },
                             style = AuText.Label, color = MyPrivateFg
                         )
                     }
                     // Contenido completo: esta pantalla es el destino al tocar una notificación
-                    // (que solo trae título y resumen). Largo → 4 líneas, se expande con un toque.
+                    // (que solo trae título y resumen). Largo → 4 líneas + «Ver más».
+                    // Expandido, ocupa como máximo ~45 % del alto con desplazamiento propio:
+                    // antes un anuncio de 2000 caracteres llenaba la pantalla, se cortaba sin
+                    // poder leer el final y tapaba los comentarios.
                     var expandido by rememberSaveable(post.postId) { mutableStateOf(false) }
-                    Text(
-                        post.content,
-                        style = AuText.Body,
-                        color = MyForegroundColor,
-                        maxLines = if (expandido) Int.MAX_VALUE else 4,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { expandido = !expandido }
-                    )
+                    var recortado by remember(post.postId) { mutableStateOf(false) }
+                    val altoMax = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+                    if (expandido) {
+                        Text(
+                            post.content,
+                            style = AuText.Body,
+                            color = MyForegroundColor,
+                            modifier = Modifier
+                                .heightIn(max = altoMax)
+                                .verticalScroll(rememberScrollState())
+                        )
+                    } else {
+                        Text(
+                            post.content,
+                            style = AuText.Body,
+                            color = MyForegroundColor,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { recortado = it.hasVisualOverflow },
+                            modifier = Modifier.clickable(enabled = recortado) { expandido = true }
+                        )
+                    }
+                    if (expandido || recortado) {
+                        Text(
+                            if (expandido) "Ver menos" else "Ver más",
+                            style = AuText.LabelLarge,
+                            color = MyPrimaryColor,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { expandido = !expandido }
+                                .padding(vertical = 4.dp)
+                        )
+                    }
                     Text(
                         "${ui.fechaPost} · ${comentariosTexto(post.countComments)}",
                         style = AuText.Caption, color = MyMutedForegroundColor
@@ -304,7 +341,7 @@ private fun Burbuja(c: ComentarioUi) {
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 if (!mio) {
-                    Text(c.comentario.authorName, style = AuText.Label, color = MyPrimaryColor)
+                    Text(Nombres.formatoTitulo(c.comentario.authorName), style = AuText.Label, color = MyPrimaryColor)
                 }
                 Text(c.comentario.content, style = AuText.Body, color = MyForegroundColor)
                 Text(c.hora, style = AuText.Small, color = MyMutedForegroundColor, modifier = Modifier.align(Alignment.End))
@@ -391,7 +428,19 @@ private fun EntradaComentario(
                 unfocusedTrailingIconColor = MyPrimaryColor
             ),
             maxLines = 4,
-            textStyle = AuText.Body
+            textStyle = AuText.Body,
+            // Solo cerca del límite, para no recargar la entrada en el uso normal.
+            supportingText = if (!bloqueada && texto.length >= MAX_COMENTARIO - 200) {
+                {
+                    Text(
+                        "${texto.length} / $MAX_COMENTARIO",
+                        style = AuText.Caption,
+                        color = if (texto.length >= MAX_COMENTARIO) MyPrioHighFg else MyMutedForegroundColor,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.End
+                    )
+                }
+            } else null
         )
     }
 }

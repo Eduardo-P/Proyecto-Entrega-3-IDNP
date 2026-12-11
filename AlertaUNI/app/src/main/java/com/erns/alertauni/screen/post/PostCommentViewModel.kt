@@ -34,6 +34,9 @@ import java.time.ZonedDateTime
 import javax.inject.Inject
 import kotlin.math.min
 
+/** Límite del servidor (CHECK de comment.content y service-comment-add). */
+const val MAX_COMENTARIO = 1000
+
 /** Burbuja de chat ya formateada. `separador` = «Hoy», «Ayer»… cuando cambia el día. */
 data class ComentarioUi(val comentario: CommentEntity, val hora: String, val separador: String?)
 
@@ -43,6 +46,8 @@ data class ComentariosUiState(
     val fechaPost: String = "",
     val comentarios: List<ComentarioUi> = emptyList(),
     val esDocente: Boolean = false,
+    /** Id del usuario: en un privado, el estudiante se ve como «ti» entre los destinatarios. */
+    val miId: String = "",
     val enviando: Boolean = false,
     val error: String? = null
 ) {
@@ -99,7 +104,11 @@ class PostCommentViewModel @Inject constructor(
         launch {
             enVivo.collect { evento ->
                 when (evento) {
-                    ComentarioEnVivo.Suscrito -> if (cargadoUnaVez) cargar()
+                    // Al (re)conectar se vuelve a pedir la lista: si ya estaba, recupera lo que
+                    // llegó sin canal; si la primera carga falló (se entró sin red), la pantalla
+                    // sale sola del error en vez de esperar a que el usuario pulse Reintentar.
+                    ComentarioEnVivo.Suscrito ->
+                        if (cargadoUnaVez || _estado.value.error != null) cargar()
                     is ComentarioEnVivo.Nuevo -> {
                         Log.d(TAG, "Realtime: comentario ${evento.comentario.id} recibido")
                         agregar(listOf(evento.comentario))
@@ -119,7 +128,12 @@ class PostCommentViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            _estado.update { it.copy(esDocente = dataStoreHelper.getUserType() != "STUDENT") }
+            _estado.update {
+                it.copy(
+                    esDocente = dataStoreHelper.getUserType() != "STUDENT",
+                    miId = dataStoreHelper.getUserUid()
+                )
+            }
         }
         // Si se abrió sin pasar por el muro (p. ej. desde una notificación), trae el anuncio.
         viewModelScope.launch { postRepository.actualizarPost(postId, soloSiFalta = true) }
@@ -152,7 +166,8 @@ class PostCommentViewModel @Inject constructor(
     var texto by mutableStateOf("")
         private set
 
-    fun onTexto(nuevo: String) { texto = nuevo }
+    /** Recorta al límite del servidor: nunca se intenta enviar algo que se rechazará. */
+    fun onTexto(nuevo: String) { texto = nuevo.take(MAX_COMENTARIO) }
 
     fun enviar() {
         val s = ui.value
@@ -175,7 +190,11 @@ class PostCommentViewModel @Inject constructor(
                         _mensajes.send("Los comentarios de este anuncio se cerraron")
                     } else {
                         Log.d(TAG, "No se pudo enviar: ${e.message}")
-                        _mensajes.send("No se pudo enviar el comentario. Revisa tu conexión.")
+                        // BackendException = el servidor respondió y lo rechazó: no es la red.
+                        _mensajes.send(
+                            if (e is BackendException) "El servidor rechazó el comentario. Revísalo e inténtalo de nuevo."
+                            else "No se pudo enviar el comentario. Revisa tu conexión."
+                        )
                     }
                 }
         }

@@ -28,4 +28,13 @@ class DestinatariosTest {
         assertEquals("Solo para ti", Destinatarios.paraEstudiante(1))
         assertEquals("Para ti y 2 más", Destinatarios.paraEstudiante(3))
     }
+
+    @Test
+    fun detalleDelEstudianteLoNombraComoTi() {
+        val ids = listOf("yo", "a", "b")
+        val nombres = listOf("Eduardo Portugal", "Ana Pérez", "Luis Gómez")
+        assertEquals("Solo para ti", Destinatarios.paraTiConNombres(listOf("yo"), listOf("Eduardo"), "yo"))
+        assertEquals("Para ti y Ana Pérez", Destinatarios.paraTiConNombres(ids.take(2), nombres.take(2), "yo"))
+        assertEquals("Para ti, Ana Pérez y Luis Gómez", Destinatarios.paraTiConNombres(ids, nombres, "yo"))
+    }
 }
