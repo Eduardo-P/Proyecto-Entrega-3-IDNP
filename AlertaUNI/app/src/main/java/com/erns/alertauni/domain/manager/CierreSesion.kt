@@ -28,15 +28,29 @@ class CierreSesion @Inject constructor(
     suspend fun cerrar(context: Context) {
         desvincularToken() // antes del signOut: el servidor necesita la sesión para saber de quién es
         authRepository.signOut()
+        dataStoreHelper.clearUserType()
+        dataStoreHelper.clearUserUid()
+        Log.d(TAG, "Sesión local cerrada")
+        limpiarCredencial(context)
+    }
+
+    /**
+     * Va al final y con límite de tiempo: en algunos teléfonos los Servicios de Google
+     * atienden clearCredentialState con una actividad invisible y la respuesta no llega
+     * hasta que el usuario toca la pantalla; sin límite, la app se quedaba en el muro.
+     * No es imprescindible: el inicio de sesión usa setAutoSelectEnabled(false), así que
+     * el selector de cuentas aparece igual.
+     */
+    private suspend fun limpiarCredencial(context: Context) {
         try {
-            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+            withTimeoutOrNull(2_000) {
+                CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+            } ?: Log.w(TAG, "La credencial de Google no respondió a tiempo; se continúa")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "No se pudo limpiar la credencial: ${e.message}")
         }
-        dataStoreHelper.clearUserType()
-        dataStoreHelper.clearUserUid()
     }
 
     /**

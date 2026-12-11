@@ -11,6 +11,8 @@ import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.gotrue.providers.Google
 import io.github.jan.supabase.gotrue.providers.builtin.IDToken
 import io.github.jan.supabase.gotrue.user.UserInfo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 class AuthRepositoryImpl @Inject constructor(
@@ -49,11 +51,23 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * signOut avisa al servidor; sin red o con red lenta podría tardar mucho y dejar al
+     * usuario esperando en el muro. Con un límite de 3 s, si no responde se borra la
+     * sesión local igual (el servidor la invalidará al expirar).
+     */
     override suspend fun signOut() {
         try {
-            supabaseClient.auth.signOut()
+            withTimeoutOrNull(3_000) { supabaseClient.auth.signOut() }
+                ?: run {
+                    Log.w("AuthRepository", "signOut sin respuesta: se borra la sesión local")
+                    supabaseClient.auth.clearSession()
+                }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w("AuthRepository", "signOut: ${e.message}")
+            runCatching { supabaseClient.auth.clearSession() }
         }
     }
 
