@@ -108,12 +108,19 @@ Todo el backend está versionado en [`Backend/supabase/`](Backend/supabase), as�
 
 ## 3. Funcionalidades implementadas
 
-### 3.1 Docente
+Las funcionalidades siguen el orden del enunciado. En cada interfaz van primero las que pide el enunciado y después las que agregó el equipo.
 
-**Crear anuncios públicos y privados** desde un solo formulario.
-- Primero pregunta **¿A quién va dirigido?**: Público (todo el curso) o Privado.
+### 3.1 Interfaz del docente
+
+#### a) Creación de anuncios públicos y privados (mejorada)
+- Todo se hace en **un solo formulario**, que primero pregunta **¿A quién va dirigido?**: Público (todo el curso) o Privado.
 - Se elige el curso, con su grupo y semestre, para no confundir dos grupos del mismo curso.
-- En los privados se eligen **uno o varios estudiantes** en una hoja inferior. La hoja tiene búsqueda por nombre o código, casillas y «Seleccionar todos». Los elegidos se ven como chips que se pueden quitar.
+- En los privados se eligen **uno o varios estudiantes** en una hoja inferior. Esa hoja:
+  - lista solo a los matriculados del curso;
+  - permite buscar por nombre o código;
+  - tiene casillas y «Seleccionar todos».
+
+  Los elegidos se ven como chips que se pueden quitar.
 - Se fijan la prioridad (**Alta / Media / Baja**), el título, el contenido (hasta 2000 caracteres) y si se permiten comentarios.
 - El destinatario se confirma tres veces:
   - en el resumen («Lo recibirán 2 estudiantes: …»);
@@ -122,63 +129,116 @@ Todo el backend está versionado en [`Backend/supabase/`](Backend/supabase), as�
 - Los errores se marcan en línea en cada campo; el botón nunca «no hace nada».
 - Un privado para varios estudiantes es **un solo anuncio**: todos ven a quiénes va y comparten el hilo de comentarios con el docente.
 
-**Muro de anuncios y su gestión.**
-- Va del más reciente al más antiguo, agrupado por fecha (Hoy, Ayer, Esta semana…).
+| Privado para 2 estudiantes | Selector múltiple | Confirmación | Validación en línea |
+|:-:|:-:|:-:|:-:|
+| <img src="Docs/capturas/c05_formulario_privado.png" width="190"> | <img src="Docs/capturas/c06_selector_varios.png" width="190"> | <img src="Docs/capturas/c07_confirmacion_privado.png" width="190"> | <img src="Docs/capturas/c08_validacion.png" width="190"> |
+
+#### b) Visualización y gestión del muro de anuncios (mejorada)
+- Los anuncios van del más reciente al más antiguo, agrupados por fecha (Hoy, Ayer, Esta semana…).
 - Cada tarjeta muestra:
   - el acrónimo del curso;
   - el tipo: Público o Privado, con «Para: …»;
   - la prioridad, con una franja de color y un chip;
   - un resumen de 2 líneas, la fecha amigable y el número de comentarios, que se actualiza en vivo.
-- **Búsqueda** por título o contenido, sin distinguir mayúsculas ni tildes, con resaltado y contador de resultados. Filtros por curso, tipo, prioridad y archivados.
-- El **menú ⋮** permite ver comentarios, habilitar o deshabilitar comentarios y archivar (con «Deshacer»). Un anuncio archivado se puede restaurar. Todo se guarda en el servidor.
-- **Borradores automáticos** mientras escribe, con una pantalla «Borradores». Los anuncios **pendientes de envío** (enviados sin conexión) se ven en el muro con su propio estilo.
+- **Búsqueda** por título o contenido, sin distinguir mayúsculas ni tildes, con resaltado y contador de resultados.
+- **Filtros** por curso, tipo, prioridad y archivados, que se pueden combinar.
+- El **menú ⋮** de cada anuncio permite ver comentarios, habilitar o deshabilitar comentarios y archivar. Archivar no pide confirmación: ofrece «Deshacer», y un archivado se puede restaurar. Todo se guarda en el servidor.
 
 | Muro | Búsqueda | Menú ⋮ | Archivar y «Deshacer» |
 |:-:|:-:|:-:|:-:|
 | <img src="Docs/capturas/c01_muro_docente.png" width="190"> | <img src="Docs/capturas/c03_busqueda.png" width="190"> | <img src="Docs/capturas/c04_menu_acciones.png" width="190"> | <img src="Docs/capturas/c02_archivados_deshacer.png" width="190"> |
 
-| Privado para 2 estudiantes | Selector múltiple | Confirmación | Validación en línea |
-|:-:|:-:|:-:|:-:|
-| <img src="Docs/capturas/c05_formulario_privado.png" width="190"> | <img src="Docs/capturas/c06_selector_varios.png" width="190"> | <img src="Docs/capturas/c07_confirmacion_privado.png" width="190"> | <img src="Docs/capturas/c08_validacion.png" width="190"> |
+#### c) Consulta y publicación de comentarios
+- Al tocar un anuncio se abre su pantalla: arriba el contenido completo y debajo un **hilo tipo chat**.
+- Los comentarios van en orden cronológico, con lo nuevo abajo, y los de otros llegan en tiempo real.
+- El docente comenta como cualquier participante. Sus mensajes van a la derecha, en verde.
+- Desde el menú ⋮ puede **cerrar los comentarios**. Entonces nadie puede comentar, ni él mismo; los anteriores siguen visibles.
 
-**Comentarios.** La pantalla del anuncio muestra su contenido completo y debajo un hilo tipo chat en tiempo real. El docente comenta como cualquier participante.
+| Comentarios del docente |
+|:-:|
+| <img src="Docs/capturas/c12_comentarios_docente.png" width="190"> |
 
-**Cursos que dicto.**
-- Cada grupo muestra su **código de clase**, que se puede copiar y compartir, y su número de estudiantes.
-- Un interruptor **abre o cierra la matrícula**.
-- **Regenerar** crea un código nuevo e invalida el anterior.
-- **Nuevo curso**: se elige uno del catálogo o se crea uno nuevo, con semestre, grupo (A–J) y tipo (Teoría, Práctica o Laboratorio).
+#### Otras funcionalidades del docente
+- **Borradores automáticos** (requisito 3.2): lo que se escribe se guarda solo como borrador. La pantalla «Borradores» los lista para continuarlos o eliminarlos. Un borrador nunca se publica solo.
+- **Envío sin conexión** (requisito 3.3): si no hay red al enviar, el anuncio queda en el muro como **«Pendiente de envío»** y se envía solo al volver la conexión, aunque la app esté cerrada.
+- **Cursos que dicto** (agregada por el equipo, idea de la Parte 1):
+  - cada grupo muestra su **código de clase**, que se puede copiar y compartir, y su número de estudiantes;
+  - un interruptor **abre o cierra la matrícula**;
+  - **Regenerar** crea un código nuevo e invalida el anterior.
+- **Nuevo curso** (agregada): se elige uno del catálogo o se crea uno nuevo, con semestre (el actual o el siguiente), grupo (A–J) y tipo (Teoría, Práctica o Laboratorio). El servidor genera el código de clase.
+- **Contactos**: sus estudiantes, por curso, con acceso a escribirles por correo. Desde la ficha de un estudiante se abre el formulario con ese estudiante ya elegido.
 
-**Contactos.** Sus estudiantes, por curso. Desde la ficha de un estudiante se abre el formulario con ese estudiante ya elegido.
+| Borradores | Pendiente de envío | Cursos que dicto | Nuevo curso | Contactos |
+|:-:|:-:|:-:|:-:|:-:|
+| <img src="Docs/capturas/c10_borradores.png" width="150"> | <img src="Docs/capturas/c11_pendiente_envio.png" width="150"> | <img src="Docs/capturas/c18_cursos_docente.png" width="150"> | <img src="Docs/capturas/c22_nuevo_curso.png" width="150"> | <img src="Docs/capturas/c21_contactos_docente.png" width="150"> |
 
-| Comentarios del docente | Cursos que dicto |
+### 3.2 Interfaz del estudiante
+
+#### a) Visualización del muro de anuncios (mejorada)
+- Muestra los anuncios **públicos de sus cursos** y los **privados dirigidos a él**. Los privados se marcan «Solo para ti» o, si van a varios, «Para ti y 1 más».
+- Ningún otro estudiante ve esos privados; lo garantiza el servidor.
+- Usa las mismas tarjetas que el docente, sin acciones de gestión.
+- Tiene la misma búsqueda y los mismos filtros, menos el de archivados, porque el estudiante no ve los anuncios archivados.
+- Se actualiza en tiempo real.
+
+| Muro del estudiante |
+|:-:|
+| <img src="Docs/capturas/c14_muro_estudiante.png" width="190"> |
+
+#### b) Consulta y publicación de comentarios
+- Ve el hilo del anuncio y puede **publicar** en tiempo real. Sus mensajes van a la derecha.
+- En un privado para varios, todos los destinatarios comparten el hilo con el docente.
+- Si el docente cerró los comentarios, la caja de texto aparece **bloqueada** con un candado y la explicación «El docente cerró los comentarios».
+
+| Comenta en el hilo | Comentarios cerrados |
 |:-:|:-:|
-| <img src="Docs/capturas/c12_comentarios_docente.png" width="190"> | <img src="Docs/capturas/c18_cursos_docente.png" width="190"> |
+| <img src="Docs/capturas/c15_comentarios_estudiante.png" width="190"> | <img src="Docs/capturas/c13_comentarios_cerrados.png" width="190"> |
 
-### 3.2 Estudiante
+#### c) Lista de cursos en los que está registrado
+«Mis cursos» lista los cursos en los que está matriculado, con tipo, grupo, semestre, docente y el correo del docente.
 
-- **Muro de anuncios**:
-  - Muestra los públicos de sus cursos y los privados dirigidos a él, marcados «Solo para ti» o, si van a varios, «Para ti y 1 más».
-  - Usa las mismas tarjetas, búsqueda y filtros que el docente, pero sin acciones de gestión ni archivados.
-  - Se actualiza en tiempo real.
-- **Comentarios**: puede verlos y publicarlos en tiempo real. Si el docente los cerró, la caja de texto aparece bloqueada con un candado y una explicación.
-- **Mis cursos**: los cursos en los que está registrado, con tipo, grupo, semestre, docente y su correo.
-- **Unirme a un curso** por código de clase, con resultados claros: curso encontrado (con vista previa), código inexistente, matrícula cerrada o ya inscrito.
-- **Mis docentes**: contactos, con acceso a escribirles por correo.
+| Mis cursos |
+|:-:|
+| <img src="Docs/capturas/c16_cursos_estudiante.png" width="190"> |
 
-| Muro del estudiante | Comenta en el hilo | Mis cursos | Unirse por código |
-|:-:|:-:|:-:|:-:|
-| <img src="Docs/capturas/c14_muro_estudiante.png" width="190"> | <img src="Docs/capturas/c15_comentarios_estudiante.png" width="190"> | <img src="Docs/capturas/c16_cursos_estudiante.png" width="190"> | <img src="Docs/capturas/c17_unirse_curso.png" width="190"> |
+#### Otras funcionalidades del estudiante
+- **Unirme a un curso** (agregada, idea de la Parte 1): busca un curso por código de clase. El resultado es claro en cada caso: curso encontrado (con vista previa del curso y el docente), código inexistente, matrícula cerrada o ya inscrito. Al unirse, los anuncios del curso aparecen en su muro.
+- **Mis docentes**: sus docentes con los cursos que le dictan y acceso a escribirles por correo.
+
+| Unirse por código | Mis docentes |
+|:-:|:-:|
+| <img src="Docs/capturas/c17_unirse_curso.png" width="190"> | <img src="Docs/capturas/c25_contactos_estudiante.png" width="190"> |
 
 ### 3.3 Ambos roles
 
-- **Notificaciones push** cuando se publica un anuncio que les corresponde, con el curso, el título y un resumen breve. Llegan aunque la app esté cerrada y al tocarlas se abre ese anuncio.
-- **Actualización automática**: los anuncios y comentarios nuevos aparecen solos, sin recargar.
-- **Funciona sin conexión**: el muro guardado se puede consultar sin red y lo enviado sin red sale solo al volver la conexión.
-- **Sesión**:
-  - con «Recordar cuenta» la app entra directo al abrirse;
-  - tocando el nombre en la cabecera se ve el correo y se puede **cerrar sesión**;
-  - al cerrar sesión, el teléfono deja de recibir las notificaciones de esa cuenta.
+#### Notificaciones de nuevos anuncios (requisito 3.6)
+- Llegan al docente y a los estudiantes cuando se publica un anuncio que les corresponde:
+  - **público:** los matriculados del curso;
+  - **privado:** solo los elegidos.
+- Muestran el **curso, el título y un resumen breve**, nunca el contenido completo.
+- Llegan **aunque la app esté cerrada**, y al tocarlas se abre **ese anuncio**.
+- En Android 13 o superior, el permiso se pide después de iniciar sesión.
+
+| Permiso (Android 13+) | Al tocarla se abre el anuncio |
+|:-:|:-:|
+| <img src="Docs/capturas/c20_permiso_notificaciones.png" width="190"> | <img src="Docs/capturas/c15_comentarios_estudiante.png" width="190"> |
+
+Notificación recibida:
+
+<img src="Docs/capturas/c19_notificacion.png" width="420">
+
+#### Actualización automática y trabajo sin conexión (requisitos 3.1, 3.4 y 3.5)
+- **Anuncios y comentarios nuevos aparecen solos**, sin recargar ni volver a descargar todo. Por ser en vivo, no se aprecia en una captura; se comprobó con dos dispositivos (ver [Pruebas](#10-pruebas)).
+- **Solo se descarga lo necesario:** tras iniciar sesión, los anuncios del usuario; los comentarios, solo al abrir un anuncio.
+- **Sin conexión:** el muro guardado se puede consultar y lo enviado sale solo al volver la red (ver la captura «Pendiente de envío» arriba).
+
+#### Sesión
+- Con **«Recordar cuenta»**, la app entra directo al abrirse, incluso sin red.
+- Tocando el nombre en la cabecera se ve el correo y se puede **cerrar sesión**, con confirmación. Al cerrar sesión, el teléfono deja de recibir las notificaciones de esa cuenta.
+
+| Menú de la cuenta | Cerrar sesión |
+|:-:|:-:|
+| <img src="Docs/capturas/c23_menu_cuenta.png" width="190"> | <img src="Docs/capturas/c24_cerrar_sesion.png" width="190"> |
 
 ---
 
