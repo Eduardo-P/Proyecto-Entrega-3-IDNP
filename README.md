@@ -414,29 +414,72 @@ select v_post_id, unnest(p_receivers);                   -- la RLS exige que est
 
 ## 8. Requisitos funcionales (3.1–3.6)
 
-Cada apartado corresponde, en el mismo orden, a los requisitos 3.1 a 3.6 del enunciado.
+Cada apartado sigue el orden de los requisitos 3.1 a 3.6 del enunciado y tiene tres partes:
+- **Qué pide** el enunciado;
+- **Cómo se cumple**;
+- **Evidencia**: capturas y líneas reales del registro de la app (Logcat), tomadas del emulador contra el backend real.
 
 ### 3.1 Actualización del muro
-- **Al entrar**, se descarga el muro y se guarda en Room. La UI observa Room como un `Flow` ordenado del más reciente al más antiguo.
-- **Con el muro abierto**, un canal de **Supabase Realtime** recibe cada `INSERT` o `UPDATE` de `post`. La RLS se encarga de que solo lleguen los que corresponden al usuario.
-- **Ante un cambio**, se pide **solo ese** anuncio (`service-post-get`) y se guarda en Room con *upsert*. La lista se recompone sola, sin volver a descargarla toda. Los comentarios nuevos actualizan el contador de la tarjeta de la misma forma.
-- **El desplazamiento**: si el usuario estaba arriba, la lista se mueve para mostrar el anuncio nuevo; si estaba leyendo más abajo, no se le mueve.
-- **Si el canal se reconecta** tras perder la red, se hace un único refresco completo para recuperar lo perdido.
+
+> **Qué pide:** los anuncios más recientes primero. Si llega un anuncio nuevo con el muro abierto, se incorpora automáticamente sin volver a descargar todos. La interfaz se actualiza sola mediante estados observables.
+
+**Cómo se cumple**
+- **Al entrar**, se descarga el muro una sola vez y se guarda en Room. La interfaz observa Room como un `Flow` ordenado del más reciente al más antiguo.
+- **Con el muro abierto**, un canal de **Supabase Realtime** recibe cada `INSERT` o `UPDATE` de `post`. La RLS hace que solo lleguen los que corresponden al usuario.
+- **Ante un anuncio nuevo**, se pide **solo ese** anuncio (`service-post-get`) y se guarda en Room con *upsert*. La lista se recompone sola, sin volver a descargarla toda.
+- **Comentarios nuevos:** actualizan de la misma forma el contador de la tarjeta.
+- **Desplazamiento:** si el usuario estaba arriba, la lista se mueve para mostrar el anuncio nuevo; si estaba leyendo más abajo, no se le mueve.
+- **Reconexión:** si el canal se cae (sin red, o tras un rato fuera del muro), al volver a suscribirse se hace una única puesta al día para recuperar lo perdido.
+
+**Evidencia.** Con el muro del estudiante abierto, se insertó un anuncio en el servidor. Apareció arriba, marcado «Ahora», sin recargar ni deslizar. Después, al llegar un comentario a ese anuncio, su contador pasó a «1 comentario».
+
+| Antes | Llega el anuncio nuevo | Llega un comentario |
+|:-:|:-:|:-:|
+| <img src="Docs/capturas/c26_muro_antes.png" width="190"> | <img src="Docs/capturas/c27_muro_despues.png" width="190"> | <img src="Docs/capturas/c28_contador_en_vivo.png" width="190"> |
+
+```text
+D/Realtime:       Canal 'muro' suscrito
+D/PostRepository: Muro descargado: 15 anuncios para la cuenta        ← una sola descarga completa
+D/PostRepository: Realtime: anuncio 25 incorporado al muro           ← solo el nuevo
+D/PostRepository: Realtime: contador de comentarios del anuncio 25 actualizado
+```
+
+También se comprobó con dos dispositivos: el docente publicó en uno y el anuncio apareció solo en el muro del estudiante en el otro (ver [Pruebas](#10-pruebas)).
 
 ### 3.2 Borradores automáticos
-- **Cuándo se guarda:** mientras el docente escribe, el formulario se guarda en la tabla `drafts` 1,2 s después de la última pulsación (`debounce`). También se guarda al salir de la app (`ON_STOP`) o al pulsar Atrás. La pantalla lo indica con «Borrador guardado automáticamente · hora».
-- **Cómo se recupera:** al volver a abrir el formulario se ofrece recuperar el borrador. La pantalla «Borradores» lista todos los guardados.
+
+> **Qué pide:** mientras el docente redacta y aún no envía, el contenido se guarda automáticamente como borrador. Si abandona la interfaz o cierra la app, puede recuperarlo. Los borradores no se publican automáticamente.
+
+**Cómo se cumple**
+- **Cuándo se guarda:** en la tabla `drafts` de Room, 1,2 s después de la última pulsación (`debounce`). También se guarda al salir de la app (`ON_STOP`) o al pulsar Atrás.
+- **Cómo se ve:** la pantalla indica «Borrador guardado automáticamente · hora».
+- **Cómo se recupera:** al volver a abrir el formulario se ofrece recuperar el borrador. La pantalla «Borradores» lista todos los guardados para continuarlos o eliminarlos.
 - **Nunca se publica solo:** la única vía para publicar es el botón Enviar. Al pulsarlo, el borrador se elimina en la misma transacción que crea el pendiente.
 
+**Evidencia**
+
+| Guardado automático (arriba) | Pantalla «Borradores» |
+|:-:|:-:|
+| <img src="Docs/capturas/c05_formulario_privado.png" width="190"> | <img src="Docs/capturas/c10_borradores.png" width="190"> |
+
+```text
+D/NuevoAnuncioVM: Borrador 9 guardado automáticamente     ← al dejar de escribir el título
+D/NuevoAnuncioVM: Borrador 9 guardado automáticamente     ← al dejar de escribir el contenido (mismo borrador)
+```
+
 ### 3.3 Envío sin conexión
-- **Al pulsar Enviar**, el anuncio se guarda en la tabla `pending_post` con estado `PENDIENTE` y se programa un trabajo de **WorkManager**:
+
+> **Qué pide:** al presionar Enviar, el anuncio se guarda localmente y queda pendiente si no hay Internet. Se reintenta automáticamente al volver la conexión, incluso si el docente cerró la app. El estado se actualiza al confirmar el servidor, sin publicaciones duplicadas. Hay que diferenciar borrador de pendiente.
+
+**Cómo se cumple**
+- **Al pulsar Enviar**, el anuncio se guarda en la tabla `pending_post` con estado `PENDIENTE` y un `client_uuid` generado en el teléfono. Se programa un trabajo de **WorkManager**:
   - con la restricción `NetworkType.CONNECTED`;
   - con un trabajo único por `client_uuid` (`enqueueUniqueWork`, `KEEP`);
   - con espera exponencial entre reintentos (15 s, 30 s, 60 s…).
 - **Cuándo se envía:** WorkManager persiste la solicitud, así que el envío ocurre al volver la red aunque el docente haya salido de la pantalla o cerrado la app.
 - **Estados:** `PENDIENTE` → `ENVIANDO` → `ENVIADO`. Si el servidor lo rechaza definitivamente, queda en `ERROR`, con el motivo y la opción «Reintentar».
-- **Cómo se ve:** mientras no se confirma, aparece arriba con reloj de arena, borde punteado y el texto «Se enviará solo cuando haya conexión, aunque cierres la app». Nunca se confunde con un publicado ni con un borrador.
-- **Sin duplicados:** el `client_uuid` es único en el servidor ([ver arriba](#publicación-idempotente-y-atómica)) y Room hace *upsert* por (cuenta, `post_id`).
+- **Cómo se ve:** mientras no se confirma, aparece arriba del muro con reloj de arena, borde punteado y el texto «Se enviará solo cuando haya conexión, aunque cierres la app».
+- **Sin duplicados:** `post.client_uuid` es único en el servidor y el reintento recibe el anuncio existente ([ver la RPC](#publicación-idempotente-y-atómica)). En Room se hace *upsert* por (cuenta, `post_id`).
 
 | | Borrador | Pendiente de envío |
 |---|---|---|
@@ -445,29 +488,80 @@ Cada apartado corresponde, en el mismo orden, a los requisitos 3.1 a 3.6 del enu
 | Dónde se ve | Pantalla «Borradores» | Tarjeta «Pendiente de envío» en el muro |
 | Cómo sale | Al pulsar Enviar o al descartarlo | Al confirmarse (`ENVIADO`) |
 
-| Guardado automático | Pantalla «Borradores» | Pendiente de envío (sin red) |
-|:-:|:-:|:-:|
-| <img src="Docs/capturas/c05_formulario_privado.png" width="190"> | <img src="Docs/capturas/c10_borradores.png" width="190"> | <img src="Docs/capturas/c11_pendiente_envio.png" width="190"> |
+**Evidencia.** Se activó el modo avión, se pulsó Enviar, se envió la app a segundo plano y se desactivó el modo avión:
+
+| Pendiente de envío (sin red) |
+|:-:|
+| <img src="Docs/capturas/c11_pendiente_envio.png" width="190"> |
+
+```text
+D/PostRepository:        Anuncio en cola como pendiente: fd2e74ca-…   ← se pulsó Enviar sin red
+D/PublicarAnuncioWorker: Intento #1 de enviar fd2e74ca-…              ← volvió la red: WorkManager lo ejecuta
+D/PublicadorPendientes:  Confirmado fd2e74ca-… → post 26 (duplicado=false)
+```
+
+También se probó con la app cerrada (quitada de recientes): el anuncio se envió solo al volver la red, una sola vez.
 
 ### 3.4 Comentarios en tiempo real
-- **Carga y canal:** al entrar a un anuncio se descargan sus comentarios. Después, un canal Realtime filtrado por `post_id` añade cada comentario nuevo en orden cronológico, con lo nuevo abajo, como en WhatsApp:
+
+> **Qué pide:** con los comentarios abiertos, los nuevos aparecen sin volver a descargar toda la lista, en orden cronológico y con los nuevos abajo (como WhatsApp). Al salir se liberan los recursos de las suscripciones.
+
+**Cómo se cumple**
+- **Carga y canal:** al entrar a un anuncio se descargan sus comentarios. Después, un canal Realtime filtrado por `post_id` añade cada comentario nuevo en orden cronológico, con lo nuevo abajo:
   - si el usuario estaba viendo el final, la lista baja sola;
   - si estaba leyendo arriba, aparece el botón «N nuevos».
 - **Comentario propio:** llega dos veces (la respuesta del servicio y el evento), pero se guarda por id y se muestra una sola vez.
 - **Teclado:** al abrirlo, la lista se desplaza para que no tape los últimos comentarios.
-- **Comentarios cerrados:** si el docente los cerró, nadie puede comentar. El servidor lo valida y la app bloquea la entrada con una explicación.
-- **Liberación al salir:** el canal se libera con `removeChannel` en un bloque `finally`. Se ve en Logcat: `Canal 'comentarios-<id>' liberado (removeChannel)`, en el mismo segundo de pulsar Volver.
+- **Comentarios cerrados:** nadie puede comentar. El servidor lo valida y la app bloquea la entrada con una explicación.
+- **Liberación al salir:** el canal se libera con `removeChannel` en un bloque `finally`, aunque la salida sea inesperada.
 
-| Comentarios del estudiante | Comentarios cerrados |
-|:-:|:-:|
-| <img src="Docs/capturas/c15_comentarios_estudiante.png" width="190"> | <img src="Docs/capturas/c13_comentarios_cerrados.png" width="190"> |
+**Evidencia.** Con los comentarios abiertos, llegó un comentario nuevo y apareció abajo sin recargar. Al pulsar Volver, el canal se liberó:
+
+| Comentario recibido en vivo | Comentarios del estudiante | Comentarios cerrados |
+|:-:|:-:|:-:|
+| <img src="Docs/capturas/c29_comentario_en_vivo.png" width="190"> | <img src="Docs/capturas/c15_comentarios_estudiante.png" width="190"> | <img src="Docs/capturas/c13_comentarios_cerrados.png" width="190"> |
+
+```text
+D/Realtime:         Canal 'comentarios-25' suscrito                ← al entrar
+D/CommentViewModel: Realtime: comentario 20 recibido               ← llega solo, sin redescargar
+D/Realtime:         Canal 'comentarios-25' liberado (removeChannel)  ← al pulsar Volver
+```
+
+También se comprobó con dos dispositivos: el comentario de otro usuario apareció solo, abajo y en orden.
 
 ### 3.5 Descarga de información
-- Tras iniciar sesión **solo se descargan los anuncios del usuario**; el servidor filtra los privados con RLS. Después solo se piden los posteriores al más reciente guardado (`since`).
-- Los comentarios **no** se descargan con el muro ni se guardan en Room: se piden únicamente al entrar a su pantalla.
-- Los cursos y estudiantes se guardan en una caché pequeña en DataStore. Así se puede elegir el destinatario sin conexión.
+
+> **Qué pide:** tras iniciar sesión se descargan los anuncios que corresponden al usuario. Los comentarios de un anuncio se descargan solo al entrar a su interfaz. Evitar descargar información innecesaria.
+
+**Cómo se cumple**
+- Tras iniciar sesión **solo se descargan los anuncios del usuario**: el servidor filtra con RLS los privados ajenos y los de cursos en los que no está.
+- Después solo se piden los posteriores al más reciente guardado (`since`) o el anuncio que cambió.
+- Los comentarios **no** se descargan con el muro ni se guardan en Room: se piden únicamente al entrar a su pantalla. Su canal existe solo mientras esa pantalla está abierta.
+- Los cursos y estudiantes se guardan en una caché pequeña en DataStore, para elegir destinatario sin conexión.
+
+**Evidencia.** Al abrir la app como el estudiante `eduardoportugalxd369`:
+- se descargaron 15 anuncios: los públicos activos de sus cursos;
+- no se descargó ninguno de los 7 privados de esos cursos, porque no es destinatario de ninguno;
+- no se descargó el archivado;
+- no se descargó ningún comentario hasta abrir un anuncio.
+
+```text
+D/LoginViewModel: Sesión recordada: se entra sin elegir la cuenta
+D/Realtime:       Canal 'muro' suscrito
+D/PostRepository: Muro descargado: 15 anuncios para la cuenta     ← solo lo suyo, una vez
+…
+D/Realtime:       Canal 'comentarios-25' suscrito                ← los comentarios, solo al abrir el anuncio
+```
+
+| Muro del estudiante (solo sus anuncios) |
+|:-:|
+| <img src="Docs/capturas/c14_muro_estudiante.png" width="190"> |
 
 ### 3.6 Notificaciones de nuevos anuncios
+
+> **Qué pide:** el docente y los estudiantes reciben una notificación cuando se publica un anuncio que les corresponde, con título y resumen breve (sin el contenido completo ni adjuntos). Al seleccionarla se abre la app en ese anuncio. Debe recibirse aunque la app no esté abierta. Usar FCM.
+
+**Cómo se cumple**
 - **Destinatarios:** al publicarse un anuncio, la Edge Function envía FCM con la API HTTP v1 a los tokens de `device_token` que correspondan:
   - **público:** los matriculados del curso y el docente;
   - **privado:** solo los estudiantes elegidos y el docente.
@@ -476,13 +570,19 @@ Cada apartado corresponde, en el mismo orden, a los requisitos 3.1 a 3.6 del enu
 - **Al tocarla:** `MainActivity` recibe el `post_id` (en `onCreate` o en `onNewIntent`) y abre ese anuncio, aunque antes deba pasar por el inicio de sesión.
 - **Token y permiso:** el token se registra con un Worker al iniciar sesión y en `onNewToken`, y se borra al cerrar sesión. El permiso `POST_NOTIFICATIONS` se pide después del inicio de sesión.
 
-| Permiso (Android 13+) | Al tocarla se abre el anuncio |
-|:-:|:-:|
-| <img src="Docs/capturas/c20_permiso_notificaciones.png" width="190"> | <img src="Docs/capturas/c12_comentarios_docente.png" width="190"> |
+**Evidencia.** Notificación del anuncio privado «Grupo del proyecto final»: muestra el curso, el título y el resumen recortado. Al tocarla se abre ese anuncio.
 
-Notificación recibida:
+| Permiso (Android 13+) | Al tocarla se abre ese anuncio |
+|:-:|:-:|
+| <img src="Docs/capturas/c20_permiso_notificaciones.png" width="190"> | <img src="Docs/capturas/c15_comentarios_estudiante.png" width="190"> |
 
 <img src="Docs/capturas/c19_notificacion.png" width="420">
+
+También se comprobó con dos dispositivos:
+- la notificación llegó al estudiante con la app cerrada y quitada de recientes;
+- de un anuncio de 174 caracteres llegó solo un resumen;
+- al tocarla se abrió ese anuncio;
+- en un privado para 2 estudiantes, avisó solo a los elegidos.
 
 ---
 
