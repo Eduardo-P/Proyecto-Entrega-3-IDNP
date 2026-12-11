@@ -10,7 +10,7 @@ Esta entrega conecta la app a un **backend real en Supabase** e incorpora lo que
 
 | | |
 |---|---|
-| **APK** | [Releases → v1.3.2](https://github.com/Eduardo-P/Proyecto-Entrega-3-IDNP/releases/tag/v1.3.2) (`AlertaUNI.apk`) |
+| **APK** | [Releases → v1.3.3](https://github.com/Eduardo-P/Proyecto-Entrega-3-IDNP/releases/tag/v1.3.3) (`AlertaUNI.apk`) |
 | **Cuentas de prueba** | Docente `esuarezlo@unsa.edu.pe` · Estudiante `esuarezlo@gmail.com` (inicio de sesión con Google) |
 | **Diagrama de base de datos** | [`Docs/base_de_datos.png`](Docs/base_de_datos.png) · fuente [`Docs/base_de_datos.mmd`](Docs/base_de_datos.mmd) |
 
@@ -39,7 +39,7 @@ Esta entrega conecta la app a un **backend real en Supabase** e incorpora lo que
 ## 1. Instalación
 
 ### Instalar el APK (para probar la app)
-1. Descargar `AlertaUNI.apk` de la [Release v1.3.2](https://github.com/Eduardo-P/Proyecto-Entrega-3-IDNP/releases/tag/v1.3.2) en un teléfono o emulador **con Google Play**, Android 9 (API 28) o superior.
+1. Descargar `AlertaUNI.apk` de la [Release v1.3.3](https://github.com/Eduardo-P/Proyecto-Entrega-3-IDNP/releases/tag/v1.3.3) en un teléfono o emulador **con Google Play**, Android 9 (API 28) o superior.
 2. Abrirlo y aceptar «Instalar apps desconocidas». Si había una versión anterior instalada, conviene borrar antes los datos de la app.
 3. Abrir AlertaUNI, pulsar **Iniciar sesión con Google** y elegir una de las [cuentas de prueba](#4-cuentas-de-prueba-y-datos-precargados). «Recordar cuenta» hace que la próxima vez entre directo.
 4. En Android 13 o superior, **aceptar el permiso de notificaciones**.
