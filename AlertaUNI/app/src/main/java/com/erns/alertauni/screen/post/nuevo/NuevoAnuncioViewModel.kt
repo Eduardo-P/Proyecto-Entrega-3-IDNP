@@ -40,7 +40,8 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import javax.inject.Inject
 
-const val MAX_CONTENIDO = 280
+/** Igual que el CHECK de post.content y service-post-add (antes 280: la app cortaba lo que el servidor sí acepta). */
+const val MAX_CONTENIDO = 2000
 
 /** Tiempo sin teclear tras el cual se guarda el borrador automáticamente. */
 const val DEBOUNCE_BORRADOR_MS = 1_200L
@@ -223,7 +224,7 @@ class NuevoAnuncioViewModel @Inject constructor(
                 .onSuccess { lista ->
                     _ui.update {
                         it.copy(
-                            estudiantes = lista.sortedWith(compareBy(ORDEN_ES) { e -> "${e.surname} ${e.firstname}" }),
+                            estudiantes = lista.sortedWith(compareBy(ORDEN_ES) { e -> e.nombreLista }),
                             cargandoEstudiantes = false
                         )
                     }
@@ -429,7 +430,7 @@ class NuevoAnuncioViewModel @Inject constructor(
             }
             resultado.onSuccess { clientUuid ->
                 val destino = when (elegidos.size) {
-                    0 -> "para ${alumnos(s.estudiantes.size)} de ${curso.courseCode}"
+                    0 -> "para ${alumnos(s.estudiantes.size)} de ${curso.codigoConGrupo}"
                     1 -> "solo para ${nombreCompleto(elegidos[0])}"
                     else -> "solo para ${alumnos(elegidos.size)}"
                 }
@@ -500,12 +501,12 @@ class NuevoAnuncioViewModel @Inject constructor(
             )
             s.datos.privado -> ResumenDestinatario(
                 "Elige a los estudiantes",
-                "Un anuncio privado lo reciben solo los estudiantes de ${curso.courseCode} que elijas (uno o varios).",
+                "Un anuncio privado lo reciben solo los estudiantes de ${curso.codigoConGrupo} que elijas (uno o varios).",
                 ResumenDestinatario.Tono.PRIVADO
             )
             else -> ResumenDestinatario(
-                if (s.cargandoEstudiantes) "Lo recibirán los estudiantes de ${curso.courseCode}"
-                else "Lo recibirán los ${alumnos(s.estudiantes.size)} de ${curso.courseCode}",
+                if (s.cargandoEstudiantes) "Lo recibirán los estudiantes de ${curso.codigoConGrupo}"
+                else "Lo recibirán los ${alumnos(s.estudiantes.size)} de ${curso.codigoConGrupo}",
                 "Todos los matriculados lo verán en su muro.",
                 ResumenDestinatario.Tono.PUBLICO
             )
@@ -531,8 +532,10 @@ class NuevoAnuncioViewModel @Inject constructor(
         /** Orden alfabético en español (Á junto a A, Ñ después de N). */
         val ORDEN_ES: java.text.Collator = java.text.Collator.getInstance(java.util.Locale("es", "PE"))
 
-        fun nombreCompleto(e: StudentEntity) = "${e.firstname} ${e.surname}".trim()
-        fun nombreCorto(e: StudentEntity) = "${e.firstname} ${e.surname.substringBefore(' ')}".trim()
+        fun nombreCompleto(e: StudentEntity) = e.nombre
+        fun nombreCorto(e: StudentEntity) =
+            if (e.firstname.isBlank() && e.surname.isBlank()) e.email
+            else "${e.firstname} ${e.surname.substringBefore(' ')}".trim()
         fun alumnos(n: Int) = if (n == 1) "1 estudiante" else "$n estudiantes"
     }
 }

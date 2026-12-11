@@ -39,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -92,6 +93,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.erns.alertauni.data.model.Prioridad
 import com.erns.alertauni.screen.post.components.coloresPrioridad
 import com.erns.alertauni.ui.theme.AuText
+import com.erns.alertauni.ui.theme.esAlturaCompacta
 import com.erns.alertauni.ui.theme.MyBackgroundColor
 import com.erns.alertauni.ui.theme.MyBorderColor
 import com.erns.alertauni.ui.theme.MyForegroundColor
@@ -412,7 +414,9 @@ private fun SelectorCurso(ui: FormUiState, onCurso: (String) -> Unit) {
     val error = ui.error(Campo.CURSO)
     ExposedDropdownMenuBox(expanded = abierto, onExpandedChange = { abierto = it }) {
         OutlinedTextField(
-            value = ui.curso?.let { "${it.courseCode} · ${it.courseName}" } ?: "",
+            value = ui.curso?.let { c ->
+                listOf(c.courseCode, c.grupoYSemestre, c.courseName).filter { it.isNotBlank() }.joinToString(" · ")
+            } ?: "",
             onValueChange = {},
             readOnly = true,
             placeholder = { Text("Elige el curso", style = AuText.Input) },
@@ -433,7 +437,15 @@ private fun SelectorCurso(ui: FormUiState, onCurso: (String) -> Unit) {
         ) {
             ui.cursos.forEach { c ->
                 DropdownMenuItem(
-                    text = { Text("${c.courseCode} · ${c.courseName}") },
+                    // Dos grupos del mismo curso se distinguen por grupo y semestre.
+                    text = {
+                        Column {
+                            Text("${c.courseCode} · ${c.courseName}")
+                            if (c.grupoYSemestre.isNotBlank()) {
+                                Text(c.grupoYSemestre, style = AuText.Caption, color = MyMutedForegroundColor)
+                            }
+                        }
+                    },
                     onClick = { abierto = false; onCurso(c.id) }
                 )
             }
@@ -474,9 +486,9 @@ private fun CampoEstudiante(ui: FormUiState, onClick: () -> Unit, onQuitar: (Str
                 }
                 1 -> {
                     val e = elegidos[0]
-                    Iniciales("${e.firstname} ${e.surname}", seleccionado = true)
+                    Iniciales(e.nombre, seleccionado = true)
                     Text(
-                        "${e.firstname} ${e.surname} · ${e.codigo}",
+                        "${e.nombre} · ${e.codigo}",
                         style = AuText.Input, color = MyForegroundColor,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -488,7 +500,7 @@ private fun CampoEstudiante(ui: FormUiState, onClick: () -> Unit, onQuitar: (Str
                     // Hasta tres avatares superpuestos: se ve de un vistazo que son varios.
                     Box(Modifier.size(width = (32 + 18 * (minOf(elegidos.size, 3) - 1)).dp, height = 32.dp)) {
                         elegidos.take(3).forEachIndexed { i, e ->
-                            Box(Modifier.offset(x = (18 * i).dp)) { Iniciales("${e.firstname} ${e.surname}", seleccionado = true) }
+                            Box(Modifier.offset(x = (18 * i).dp)) { Iniciales(e.nombre, seleccionado = true) }
                         }
                     }
                     Text(
@@ -524,14 +536,14 @@ private fun CampoEstudiante(ui: FormUiState, onClick: () -> Unit, onQuitar: (Str
                                 .clickable { onQuitar(e.student_id) },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Quitar a ${e.firstname}", tint = MyPrivateFg, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Close, contentDescription = "Quitar a ${e.nombrePila}", tint = MyPrivateFg, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
             }
         }
         Text(
-            error ?: ui.curso?.let { "Solo estudiantes matriculados en ${it.courseCode}" } ?: "",
+            error ?: ui.curso?.let { "Solo estudiantes matriculados en ${it.codigoConGrupo}" } ?: "",
             style = AuText.Caption,
             color = if (error != null) MyPrioHighFg else MyMutedForegroundColor,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp)
@@ -583,33 +595,29 @@ private fun BarraEnvio(
         ResumenDestinatario.Tono.ERROR -> Triple(MyPrioHighBg, MyPrioHighFg, Icons.Filled.Error)
         ResumenDestinatario.Tono.NEUTRO -> Triple(MyBorderColor, MyMutedForegroundColor, Icons.Filled.Groups)
     }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(MyBackgroundColor)
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    // Teléfono en horizontal (poca altura): resumen y botón en una sola fila, para que la
+    // zona fija no tape más de la mitad del formulario. En vertical, uno sobre otro.
+    val compacta = esAlturaCompacta()
+    val resumenFila: @Composable (Modifier) -> Unit = { mod ->
         Row(
-            Modifier
-                .fillMaxWidth()
+            mod
                 .background(fondo, RoundedCornerShape(10.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = if (compacta) 6.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(icono, null, tint = color)
             Column(Modifier.padding(start = 12.dp)) {
-                Text(resumen.titulo, style = AuText.LabelLarge, color = color)
-                Text(resumen.detalle, style = AuText.Caption, color = color)
+                Text(resumen.titulo, style = AuText.LabelLarge, color = color,
+                    maxLines = if (compacta) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                Text(resumen.detalle, style = AuText.Caption, color = color,
+                    maxLines = if (compacta) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+    val boton: @Composable (Modifier) -> Unit = { mod ->
         Button(
             onClick = onEnviar,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp),
+            modifier = mod.height(44.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MyPrimaryColor),
             shape = RoundedCornerShape(22.dp)
         ) {
@@ -618,6 +626,23 @@ private fun BarraEnvio(
             } else {
                 Text(textoBoton, style = AuText.LabelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+    val contenedor = Modifier
+        .fillMaxWidth()
+        .background(MyBackgroundColor)
+        .navigationBarsPadding()
+        .imePadding()
+        .padding(horizontal = 16.dp, vertical = if (compacta) 8.dp else 12.dp)
+    if (compacta) {
+        Row(contenedor, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            resumenFila(Modifier.weight(1f))
+            boton(Modifier.widthIn(min = 220.dp))
+        }
+    } else {
+        Column(contenedor, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            resumenFila(Modifier.fillMaxWidth())
+            boton(Modifier.fillMaxWidth())
         }
     }
 }
@@ -688,7 +713,7 @@ private fun ConfirmarPrivadoDialog(ui: FormUiState, onConfirmar: () -> Unit, onR
         },
         confirmButton = {
             Button(onClick = onConfirmar, colors = ButtonDefaults.buttonColors(containerColor = MyPrimaryColor)) {
-                Text(if (varios) "Enviar a ${elegidos.size}" else "Enviar a ${elegidos[0].firstname}")
+                Text(if (varios) "Enviar a ${elegidos.size}" else "Enviar a ${elegidos[0].nombrePila}")
             }
         },
         dismissButton = { TextButton(onClick = onRevisar) { Text("Revisar", color = MyPrimaryColor) } }
