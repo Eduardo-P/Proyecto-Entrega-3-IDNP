@@ -14,6 +14,16 @@ Esta entrega conecta la app a un **backend real en Supabase** e incorpora lo que
 | **Cuentas de prueba** | Docente `esuarezlo@unsa.edu.pe` · Estudiante `esuarezlo@gmail.com` (inicio de sesión con Google) |
 | **Diagrama de base de datos** | [`Docs/base_de_datos.png`](Docs/base_de_datos.png) · fuente [`Docs/base_de_datos.mmd`](Docs/base_de_datos.mmd) |
 
+## Grupo A4
+
+| Integrante | Correo |
+|---|---|
+| Choquehuanca Zapana, Hernan Andy | `hchoquehuancaz@unsa.edu.pe` |
+| Portugal Portugal, Eduardo Sebastian | `eportugalpor@unsa.edu.pe` |
+| Quispe Huaman, Rodrigo Ferdinand | `roquispehu@unsa.edu.pe` |
+| Quispe Marca, Edysson Darwin | `equispemar@unsa.edu.pe` |
+| Salas Aguilar, Juan Victor | `jsalasag@unsa.edu.pe` |
+
 ## Contenido
 
 **Lo que pide el enunciado**
