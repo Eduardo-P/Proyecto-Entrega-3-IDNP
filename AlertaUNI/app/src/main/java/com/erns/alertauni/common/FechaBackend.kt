@@ -12,11 +12,14 @@ import java.time.format.DateTimeFormatter
  * Fechas del backend. Acepta los dos formatos que entrega:
  *  - ISO-8601 con zona (`created_at`: "2026-12-09T22:10:00.123+00:00");
  *  - texto `yyyy-MM-dd HH:mm:ss` en UTC (`published`, `published_date` de las vistas).
- * Para mostrar se convierte a la hora de Perú. Adaptado de la Parte 2.
+ * Para mostrar se convierte a la zona horaria del teléfono (en Perú, America/Lima).
+ * Antes estaba fija en Lima: con el teléfono en otra zona, las horas de la app no
+ * coincidían con su reloj. Adaptado de la Parte 2.
  */
 object FechaBackend {
     val ZONA_SERVIDOR: ZoneId = ZoneOffset.UTC
-    val ZONA_LOCAL: ZoneId = ZoneId.of("America/Lima")
+    /** Getter (no valor fijo): si el usuario cambia la zona del teléfono, se respeta al instante. */
+    val ZONA_LOCAL: ZoneId get() = ZoneId.systemDefault()
     private val FORMATO: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
     /** Convierte el texto del backend a fecha local. Devuelve null si el formato no es válido. */

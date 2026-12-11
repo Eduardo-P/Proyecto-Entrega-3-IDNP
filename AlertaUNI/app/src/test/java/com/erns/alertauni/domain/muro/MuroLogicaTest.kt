@@ -116,8 +116,10 @@ class MuroLogicaTest {
     fun fechaBackend_aceptaIsoYTextoUtc() {
         val iso = FechaBackend.parse("2026-06-03T15:00:00.123456+00:00")!!
         val texto = FechaBackend.parse("2026-06-03 15:00:00")!!
-        assertEquals(10, iso.hour)        // 15:00 UTC = 10:00 en Lima
-        assertEquals(10, texto.hour)
+        // Mismo instante (15:00 UTC) mostrado en la zona del teléfono (en Lima, 10:00).
+        assertEquals(java.time.Instant.parse("2026-06-03T15:00:00.123456Z"), iso.toInstant())
+        assertEquals(java.time.Instant.parse("2026-06-03T15:00:00Z"), texto.toInstant())
+        assertEquals(ZoneId.systemDefault(), iso.zone)
         assertEquals(null, FechaBackend.parse("no es fecha"))
     }
 }
