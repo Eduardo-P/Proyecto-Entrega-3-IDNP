@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -82,6 +83,10 @@ fun MainAppNavigation(navController: NavHostController = rememberNavController()
     // rememberSaveable: al girar la pantalla la Activity se recrea; con remember se perdía el rol
     // y se volvía a la pantalla de inicio de sesión.
     val userTypeSelected = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    // Contenedor común para el login y el menú (que se dibuja encima). Sin él, al cerrar
+    // sesión el menú salía de la composición pero la ventana no se volvía a dibujar: se
+    // seguía viendo el muro aunque el login ya estaba activo (recibía los toques a ciegas).
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     NavHost(
         navController = navController,
         startDestination = RouteScreen.Login.route
@@ -119,6 +124,7 @@ fun MainAppNavigation(navController: NavHostController = rememberNavController()
                 onSesionCerrada = { userTypeSelected.value = "" }
             )
         }
+    }
     }
 }
 
