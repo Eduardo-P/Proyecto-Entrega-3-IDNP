@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -274,6 +275,17 @@ private fun ListaComentarios(comentarios: List<ComentarioUi>) {
     // Si el usuario baja por su cuenta hasta el final, ya vio los nuevos.
     LaunchedEffect(estado) {
         snapshotFlow { estaAlFinal(estado) }.collect { if (it) sinVer = 0 }
+    }
+    // Al abrir el teclado el área de la lista se achica y LazyColumn conserva el
+    // primer elemento visible: los últimos comentarios quedarían tapados. Como en
+    // WhatsApp, se desplaza la lista lo mismo que se achicó, para que lo que estaba
+    // abajo siga a la vista. Al cerrar el teclado no hace falta: la lista crece.
+    LaunchedEffect(estado) {
+        var altoPrevio = 0
+        snapshotFlow { estado.layoutInfo.viewportSize.height }.collect { alto ->
+            if (altoPrevio > 0 && alto < altoPrevio) estado.scrollBy((altoPrevio - alto).toFloat())
+            altoPrevio = alto
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
