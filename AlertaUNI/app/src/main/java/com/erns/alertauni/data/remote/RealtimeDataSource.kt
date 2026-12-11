@@ -33,6 +33,10 @@ data class PostRealtime(
     val archived_at: String? = null
 )
 
+/** Solo el anuncio al que pertenece un comentario (para el contador del muro). */
+@Serializable
+data class ComentarioDePost(val post_id: Long)
+
 /** Columnas de `public.comment`: traen autor y correo, no hace falta pedir nada más. */
 @Serializable
 data class ComentarioRealtime(
@@ -49,6 +53,8 @@ sealed interface CambioPost {
     data object Suscrito : CambioPost
     data class Nuevo(val postId: Long) : CambioPost
     data class Actualizado(val post: PostRealtime) : CambioPost
+    /** Alguien comentó un anuncio visible: cambia su contador en el muro. */
+    data class Comentado(val postId: Long) : CambioPost
 }
 
 sealed interface EventoComentario {
@@ -72,13 +78,19 @@ sealed interface EventoComentario {
 class RealtimeDataSource @Inject constructor(
     private val supabaseClient: SupabaseClient
 ) {
-    /** Inserciones y cambios de anuncios visibles para el usuario (la RLS decide cuáles). */
+    /**
+     * Inserciones y cambios de anuncios visibles para el usuario (la RLS decide cuáles),
+     * más los comentarios nuevos de esos anuncios: el muro muestra «N comentarios» y sin
+     * este evento el número quedaba viejo mientras la app seguía abierta.
+     */
     fun cambiosDePosts(): Flow<CambioPost> = canal("muro", CambioPost.Suscrito) { canal ->
         merge(
             canal.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "post" }
                 .map { CambioPost.Nuevo(it.decodeRecord<PostRealtime>().post_id) },
             canal.postgresChangeFlow<PostgresAction.Update>(schema = "public") { table = "post" }
-                .map { CambioPost.Actualizado(it.decodeRecord<PostRealtime>()) }
+                .map { CambioPost.Actualizado(it.decodeRecord<PostRealtime>()) },
+            canal.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "comment" }
+                .map { CambioPost.Comentado(it.decodeRecord<ComentarioDePost>().post_id) }
         )
     }
 

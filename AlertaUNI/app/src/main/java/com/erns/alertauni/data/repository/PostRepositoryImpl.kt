@@ -67,11 +67,15 @@ class PostRepositoryImpl @Inject constructor(
             if (cuenta.isBlank()) flowOf(emptyList()) else pendingDao.observarNoEnviados(cuenta)
         }
 
+    /** Momento de la última descarga completa: evita repetirla al suscribirse justo después. */
+    @Volatile private var ultimoRefrescoMs = 0L
+
     override suspend fun refrescar(): Result<Unit> = withContext(io) {
         runCatching {
             val cuenta = cuentaActual()
             val posts = postDataSource.fetchPosts()
             muroDao.reemplazarCuenta(cuenta, posts.map { it.toMuro(cuenta) })
+            ultimoRefrescoMs = System.currentTimeMillis()
             // Limpieza: pendientes ya confirmados hace más de un día.
             pendingDao.limpiarEnviados(System.currentTimeMillis() - UN_DIA_MS)
             Log.d(TAG, "Muro descargado: ${posts.size} anuncios para la cuenta")
@@ -103,10 +107,27 @@ class PostRepositoryImpl @Inject constructor(
         runCatching {
             val cuenta = cuentaActual()
             when (cambio) {
-                // Tras suscribirse (o reconectar) se piden solo los creados después del más
-                // reciente en Room: lo que llegó mientras no había canal no se pierde.
-                CambioPost.Suscrito -> descargarNuevos()
-                    .onSuccess { if (it > 0) Log.d(TAG, "Realtime: $it anuncios recuperados al reconectar") }
+                // Tras suscribirse (o reconectar) el muro se pone al día con lo que pasó
+                // mientras no había canal: anuncios nuevos, pero también contadores de
+                // comentarios, archivados o cierres de comentarios. Eso último solo lo trae
+                // la descarga completa (una petición). Si se acaba de hacer (p. ej. al
+                // iniciar sesión) basta con pedir los creados después del más reciente.
+                CambioPost.Suscrito ->
+                    if (System.currentTimeMillis() - ultimoRefrescoMs < REFRESCO_RECIENTE_MS) {
+                        descargarNuevos()
+                            .onSuccess { if (it > 0) Log.d(TAG, "Realtime: $it anuncios recuperados al reconectar") }
+                    } else {
+                        refrescar().onSuccess { Log.d(TAG, "Realtime: muro puesto al día al reconectar") }
+                    }
+
+                // Comentario nuevo en un anuncio del muro: se vuelve a pedir SOLO ese anuncio,
+                // que trae el conteo exacto del servidor (sumar 1 fallaría con el comentario
+                // propio, que ya se contó al enviarlo).
+                is CambioPost.Comentado ->
+                    if (muroDao.obtener(cuenta, cambio.postId) != null) {
+                        muroDao.upsert(postDataSource.fetchPost(cambio.postId).toMuro(cuenta))
+                        Log.d(TAG, "Realtime: contador de comentarios del anuncio ${cambio.postId} actualizado")
+                    }
 
                 is CambioPost.Nuevo -> {
                     // El evento trae la fila cruda; el muro necesita curso y destinatario:
@@ -272,5 +293,6 @@ class PostRepositoryImpl @Inject constructor(
 
     private companion object {
         const val UN_DIA_MS = 24 * 60 * 60 * 1000L
+        const val REFRESCO_RECIENTE_MS = 15_000L
     }
 }
